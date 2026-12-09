@@ -2492,7 +2492,7 @@
     <string name="TelegramFAQ">Testgram FAQ</string>
     <string name="TelegramFaq">Testgram FAQ</string>
     <string name="TelegramFeatures">Testgram Features</string>
-    <string name="TelegramFeaturesUrl">https://t.me/TelegramTips</string>
+    <string name="TelegramFeaturesUrl">https://t.me/TestgramTips</string>
     <string name="AddAccount">Add Account</string>
     <string name="SwitchAccountHint">"Long tap to switch accounts"</string>
     <string name="SelectAccount">Select Account</string>
