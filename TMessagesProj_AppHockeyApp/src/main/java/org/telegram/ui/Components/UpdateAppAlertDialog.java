@@ -296,16 +296,16 @@ public class UpdateAppAlertDialog extends BottomSheet {
         ButtonWithCounterView doneButton = new ButtonWithCounterView(context, null);
         final File file = ApplicationLoader.applicationLoaderInstance.getDownloadedUpdateFile();
         if (file != null) {
-            doneButton.setText(LocaleController.getString(R.string.AppUpdateNow), false);
+            doneButton.setText(LocaleController.formatString(R.string.AppUpdateNow), false);
             doneButton.setOnClickListener(v -> {
                 if (file == null) return;
                 Activity activity = AndroidUtilities.findActivity(getContext());
                 if (activity == null) return;
-                AndroidUtilities.openForView(file, "Testgram.apk", "application/vnd.android.package-archive", activity, null, false);
+                AndroidUtilities.openForView(file, "Telegram.apk", "application/vnd.android.package-archive", activity, null, false);
                 dismiss();
             });
         } else {
-            doneButton.setText(LocaleController.getString(R.string.AppUpdateDownloadNow), false);
+            doneButton.setText(LocaleController.formatString(R.string.AppUpdateDownloadNow), false);
             doneButton.setOnClickListener(v -> {
                 ApplicationLoader.applicationLoaderInstance.downloadUpdate();
                 dismiss();
@@ -354,9 +354,6 @@ public class UpdateAppAlertDialog extends BottomSheet {
     }
 
     private void updateLayout() {
-        if (linearLayout.getChildCount() <= 0) {
-            return;
-        }
         View child = linearLayout.getChildAt(0);
         child.getLocationInWindow(location);
         int top = location[1] - AndroidUtilities.dp(24);

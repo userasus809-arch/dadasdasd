@@ -750,7 +750,4 @@ public class ApplicationLoader extends Application {
     public File getDownloadedUpdateFile() {
         return null;
     }
-    public boolean isLastUpdateCheckFailed() {
-        return false;
-    }
 }

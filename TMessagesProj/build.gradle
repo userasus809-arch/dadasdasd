@@ -204,7 +204,7 @@ android {
             multiDexEnabled true
             ndk.debugSymbolLevel = 'NONE'
             buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PUBLIC_URL") + "\""
+            buildConfigField "String", "BETA_URL", "\"\""
             buildConfigField "boolean", "DEBUG_VERSION", "true"
             buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
             buildConfigField "boolean", "BUNDLE", "false"
@@ -243,7 +243,7 @@ android {
             multiDexEnabled true
             ndk.debugSymbolLevel = 'NONE'
             buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PUBLIC_URL") + "\""
+            buildConfigField "String", "BETA_URL", "\"\""
             buildConfigField "boolean", "DEBUG_VERSION", "false"
             buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
             buildConfigField "boolean", "BUNDLE", "false"
@@ -256,17 +256,14 @@ android {
 
 
 def getProps(String propName) {
-    for (String fileName : ['local.properties', 'gradle.properties']) {
-        def propsFile = rootProject.file(fileName)
-        if (propsFile.exists()) {
-            def props = new Properties()
-            propsFile.withInputStream { props.load(it) }
-            if (props.containsKey(propName)) {
-                return props[propName] ?: ""
-            }
-        }
+    def propsFile = rootProject.file('local.properties')
+    if (propsFile.exists()) {
+        def props = new Properties()
+        props.load(new FileInputStream(propsFile))
+        return props[propName]
+    } else {
+        return "";
     }
-    return ""
 }
 apply plugin: 'com.google.gms.google-services'
 

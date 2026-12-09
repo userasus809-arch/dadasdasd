@@ -10,23 +10,9 @@ Before building a production APK, configure these values:
    - In `TMessagesProj/jni/tgnet/ConnectionsManager.cpp`, replace `YOUR_SERVER_IP` with your server address.
    - Prefer a domain name. If you use a direct VPS IP locally, do not commit it to GitHub.
 
-2. **Update endpoint**
-   - In `gradle.properties`, set all beta update URLs to your HTTPS endpoint:
-     ```properties
-     BETA_PUBLIC_URL=https://testgram.xie.su/update.json
-     BETA_PRIVATE_URL=https://testgram.xie.su/update.json
-     BETA_HARDCORE_URL=https://testgram.xie.su/update.json
-     ```
-   - The app reads this URL through `BuildConfig.BETA_URL` and expects JSON with:
-     ```json
-     {
-       "version": "13.4.6",
-       "version_code": 7421,
-       "file_url": "https://testgram.xie.su/testgram.apk",
-       "changelog": "Update description"
-     }
-     ```
-   - `version_code` here is `APP_VERSION_CODE` from `gradle.properties`, not the final APK `versionCode` shown by Android (`APP_VERSION_CODE * 10 + abiVersionCode`).
+2. **App updates (`help.getAppUpdate`)**
+   - The app uses Telegram's built-in MTProto `help.getAppUpdate` standalone update flow (`ApplicationLoaderImpl.isStandalone() = true`), supporting both direct in-app APK documents (`TL_help_appUpdate.document`) and fallback URL updates (`TL_help_appUpdate.url`).
+   - Legacy installs can still be upgraded via `https://testgram.xie.su/update.json` and `https://testgram.xie.su/testgram.apk`.
 
 3. **Signing key**
    - Keystore path used by this project:
