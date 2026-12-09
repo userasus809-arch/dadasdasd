@@ -49,13 +49,14 @@ import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.RichMessageLayout;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
-import org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceBitmap;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 
@@ -71,7 +72,7 @@ public class ScrimOptions extends Dialog {
     private Paint blurBitmapPaint;
     private Matrix blurMatrix;
 
-    private final BlurredBackgroundSourceBitmap iBlur3SourceBitmap;
+    private final GlassSourceBitmap iBlur3SourceBitmap;
     private final BlurredBackgroundDrawableViewFactory iBlur3Factory;
 
     private float openProgress;
@@ -155,14 +156,14 @@ public class ScrimOptions extends Dialog {
         containerView.setClipToPadding(false);
         windowView.addView(containerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
-        iBlur3SourceBitmap = new BlurredBackgroundSourceBitmap();
+        iBlur3SourceBitmap = new GlassSourceBitmap();
         iBlur3Factory = new BlurredBackgroundDrawableViewFactory(iBlur3SourceBitmap);
         iBlur3Factory.setSourceRootView(new ViewPositionWatcher(windowView), windowView);
 
         ViewCompat.setOnApplyWindowInsetsListener(windowView, new OnApplyWindowInsetsListener() {
             @Override
             public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
-                final Insets r = insets.getInsets(WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.systemBars());
+                final Insets r = AndroidUtilities.getDefaultWindowInsets(insets, false);
                 containerView.setPadding(r.left, r.top, r.right, r.bottom);
                 windowView.requestLayout();
 
@@ -318,9 +319,7 @@ public class ScrimOptions extends Dialog {
             | WindowManager.LayoutParams.FLAG_FULLSCREEN
             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 
-        if (Build.VERSION.SDK_INT >= 28) {
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        }
+        AndroidUtilities.applyEdgeToEdgeLayoutParams(params);
         window.setAttributes(params);
 
         windowView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_VISIBLE);
@@ -349,6 +348,43 @@ public class ScrimOptions extends Dialog {
 
     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            final ColorMatrix colorMatrixBg = new ColorMatrix();
+            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
+            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
+            final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
+            bitmapBg.setHasAlpha(false);
+
+            final ColorMatrix colorMatrixOptions = new ColorMatrix();
+            colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
+            if (!Theme.isCurrentThemeDark()) {
+                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
+            }
+            final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
+            bitmapOptions.setHasAlpha(false);
+
+            bitmap.recycle();
+            bitmaps.run(bitmapBg, bitmapOptions);
+        }, 15);
+    }
+
+    public static void makeGlobalBlurBitmaps(View cutToContainer, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+        if (cutToContainer == null) {
+            makeGlobalBlurBitmaps(bitmaps);
+            return;
+        }
+        AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
+                int[] pos = new int[2];
+                cutToContainer.getLocationOnScreen(pos);
+                final int x = Utilities.clamp((int) ((float) pos[0] / AndroidUtilities.displaySize.x * bitmap.getWidth()), bitmap.getWidth(), 0);
+                final int y = Utilities.clamp((int) ((float) pos[1] / (AndroidUtilities.displaySize.y + AndroidUtilities.statusBarHeight + AndroidUtilities.navigationBarHeight) * bitmap.getHeight()), bitmap.getHeight(), 0);
+                final int w = Utilities.clamp((int) ((float) (cutToContainer.getWidth()) / AndroidUtilities.displaySize.x * bitmap.getWidth()), bitmap.getWidth() - x, 0);
+                final int h = Utilities.clamp((int) ((float) (cutToContainer.getHeight()) / (AndroidUtilities.displaySize.y + AndroidUtilities.statusBarHeight + AndroidUtilities.navigationBarHeight) * bitmap.getHeight()), bitmap.getHeight() - y, 0);
+                if ((x != 0 || y != 0 || w != bitmap.getWidth() || h != bitmap.getHeight()) && w > 0 && h > 0) {
+                    bitmap = Bitmap.createBitmap(bitmap, x, y, w, h);
+                }
+            }
+
             final ColorMatrix colorMatrixBg = new ColorMatrix();
             AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
             AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
@@ -447,6 +483,134 @@ public class ScrimOptions extends Dialog {
 
     public void setScrim(ChatMessageCell cell, CharacterStyle link, CharSequence replaceText) {
         setScrim(cell, link, replaceText, false);
+    }
+
+    /**
+     * The pressed link of a plain text view (the News feed's post text) lifted over the blur, as {@link #setScrim(ChatMessageCell, CharacterStyle, CharSequence)}
+     * lifts a message's: on a plate of the given color, with the rest of the text hidden, or replaced by {@code replaceText}.
+     */
+    public void setScrim(android.widget.TextView textView, CharacterStyle link, CharSequence replaceText, int backgroundColor) {
+        if (textView == null || link == null) return;
+        android.text.Layout layout = textView.getLayout();
+        if (layout == null || !(layout.getText() instanceof Spanned)) return;
+        int start = ((Spanned) layout.getText()).getSpanStart(link);
+        int end = ((Spanned) layout.getText()).getSpanEnd(link);
+        if (start < 0 || end <= start) return;
+
+        float x = textView.getTotalPaddingLeft() - textView.getScrollX();
+        float y = textView.getTotalPaddingTop() - textView.getScrollY();
+
+        RectF realPathBounds = null;
+        if (replaceText != null) {
+            int line = layout.getLineForOffset(start);
+            y += layout.getLineTop(line);
+            float xoffset = layout.getPrimaryHorizontal(start);
+            float xwidth = layout.getLineWidth(line);
+
+            final LinkPath path = new LinkPath(true);
+            path.setCurrentLayout(layout, start, 0);
+            layout.getSelectionPath(start, end, path);
+            realPathBounds = new RectF();
+            path.computeBounds(realPathBounds, true);
+
+            layout = MessageObject.makeStaticLayout(replaceText, layout.getPaint(), layout.getWidth(), 1f, 0f, false);
+            start = 0;
+            end = replaceText.length();
+            float l = layout.getWidth(), r = 0;
+            for (int i = 0; i < layout.getLineCount(); ++i) {
+                l = Math.min(l, layout.getLineLeft(i));
+                r = Math.max(r, layout.getLineRight(i));
+            }
+            x += Math.max(0, Math.min(xoffset, xwidth - Math.max(0, r - l)));
+        }
+
+        final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        backgroundPaint.setColor(backgroundColor);
+        backgroundPaint.setPathEffect(new CornerPathEffect(dp(5)));
+
+        final LinkPath path = new LinkPath(true);
+        path.setUseCornerPathImplementation(true);
+        path.setCurrentLayout(layout, start, 0);
+        layout.getSelectionPath(start, end, path);
+        path.closeRects();
+
+        final RectF pathBounds = new RectF();
+        path.computeBounds(pathBounds, true);
+
+        // The text again, as the view lays it out, with everything but the link transparent.
+        final TextPaint paint = new TextPaint(layout.getPaint());
+        paint.set(layout.getPaint());
+        final SpannableStringBuilder text = new SpannableStringBuilder(AnimatedEmojiSpan.cloneSpans(layout.getText(), -1, paint.getFontMetricsInt()));
+        if (start > 0) {
+            text.setSpan(new ForegroundColorSpan(0), 0, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (end < text.length()) {
+            text.setSpan(new ForegroundColorSpan(0), end, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        final StaticLayout finalLayout;
+        if (replaceText != null) {
+            finalLayout = MessageObject.makeStaticLayout(text, paint, layout.getWidth(), 1f, 0f, false);
+        } else {
+            finalLayout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, Math.max(1, layout.getWidth()))
+                .setAlignment(layout.getAlignment())
+                .setLineSpacing(textView.getLineSpacingExtra(), textView.getLineSpacingMultiplier())
+                .setIncludePad(textView.getIncludeFontPadding())
+                .setBreakStrategy(textView.getBreakStrategy())
+                .setHyphenationFrequency(textView.getHyphenationFrequency())
+                .build();
+        }
+        final int[] pos = new int[2];
+        textView.getLocationOnScreen(pos);
+        final int[] pos2 = new int[2];
+        pos2[0] = pos[0] + (int) x;
+        pos2[1] = pos[1] + (int) y;
+
+        scrimDrawable = new Drawable() {
+            private int alpha = 0xFF;
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                if (alpha <= 0)
+                    return;
+
+                AndroidUtilities.rectTmp.set(getBounds());
+                AndroidUtilities.rectTmp.left -= path.getRadius() / 2f;
+                canvas.save();
+                canvas.saveLayerAlpha(AndroidUtilities.rectTmp, alpha, Canvas.ALL_SAVE_FLAG);
+                canvas.translate(pos2[0], pos2[1]);
+                canvas.drawPath(path, backgroundPaint);
+                canvas.clipPath(path);
+                finalLayout.draw(canvas);
+                canvas.restore();
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                this.alpha = alpha;
+            }
+            @Override
+            public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSPARENT;
+            }
+        };
+
+        int left = (int) (pos[0] + x + pathBounds.left + path.getRadius() / 2f);
+        int top = (int) (pos[1] + y + pathBounds.top);
+        scrimDrawable.setBounds(left, top, left + (int) pathBounds.width(), top + (int) pathBounds.height());
+
+        if (replaceText != null) {
+            if (left + pathBounds.width() > AndroidUtilities.displaySize.x - dp(8)) {
+                scrimDrawableTx2 -= (left + pathBounds.width()) - (AndroidUtilities.displaySize.x - dp(8));
+            }
+            if (top + pathBounds.height() > AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight - AndroidUtilities.navigationBarHeight - dp(8)) {
+                scrimDrawableTy2 -= (top + pathBounds.height()) - (AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight - AndroidUtilities.navigationBarHeight - dp(8));
+            }
+            if (realPathBounds != null) {
+                scrimDrawableSw = realPathBounds.width() / pathBounds.width();
+                scrimDrawableSh = realPathBounds.height() / pathBounds.height();
+            }
+        }
     }
 
     public void setScrim(ChatMessageCell cell, CharacterStyle link, CharSequence replaceText, boolean explanation) {
@@ -576,6 +740,18 @@ public class ScrimOptions extends Dialog {
 
                     layoutOriginalWidth = textlayout.getWidth();
                 }
+            }
+        }
+
+        if (layout == null && messageObject != null && messageObject.richLayout != null) {
+            final RichMessageLayout.FoundLink found = messageObject.richLayout.findLink(link);
+            if (found != null) {
+                layout = found.layout;
+                start = found.start;
+                end = found.end;
+                layoutOriginalWidth = found.originalWidth;
+                x = cell.getTextX() + found.x;
+                y = cell.getTextY() + found.y;
             }
         }
 

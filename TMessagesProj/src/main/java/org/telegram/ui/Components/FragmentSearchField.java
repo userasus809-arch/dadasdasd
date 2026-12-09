@@ -29,6 +29,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
@@ -46,6 +47,7 @@ import java.util.ArrayList;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import java.util.HashSet;
 
 @SuppressLint("ViewConstructor")
 public class FragmentSearchField extends FrameLayout implements FactorAnimator.Target, Theme.Colorable {
@@ -95,26 +97,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         };
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         editText.setCursorWidth(1.5f);
-        editText.setInputType(InputType.TYPE_TEXT_VARIATION_FILTER | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        editText.setInputType(editText.getInputType() | InputType.TYPE_TEXT_VARIATION_FILTER);
         editText.setSingleLine(true);
         editText.setBackground(null);
         editText.setVerticalScrollBarEnabled(false);
         editText.setHorizontalScrollBarEnabled(false);
         editText.setPadding(dp(48), 0, dp(48), 0);
         editText.setClipToPadding(true);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        editText.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         editText.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         editText.addTextChangedListener(new TextWatcher() {
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-            }
-
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-
-            }
-
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override
             public void afterTextChanged(Editable s) {
                 if (!currentSearchFilters.isEmpty()) {
@@ -177,6 +173,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         setWillNotDraw(false);
         checkUi_editTextPaddings();
         updateColors();
+    }
+
+    public void setHintText(CharSequence text, boolean animated) {
+        editText.setHintText(text, animated);
     }
 
     public void addAdditionalIcon(View icon) {
@@ -265,12 +265,19 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         updateColors();
     }
 
+    private boolean isWhiteBackground;
+
+    public void setWhiteBackground() {
+        isWhiteBackground = true;
+        updateColors();
+    }
+
     @Override
     public void updateColors() {
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         bg = isSectionBackground ?
             Theme.createRoundRectDrawableShadowed(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)) :
-            Theme.createRoundRectDrawable(dp(20), getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
+            Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
         searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));
@@ -300,6 +307,13 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
         invalidate();
     }
+    @Override
+    public void addColorKeys(HashSet<Integer> colors) {
+        colors.add(Theme.key_windowBackgroundWhite);
+        colors.add(Theme.key_windowBackgroundWhiteBlackText);
+        colors.add(Theme.key_listSelector);
+        colors.add(Theme.key_groupcreate_cursor);
+    }
 
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
@@ -320,8 +334,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         checkCloseButtonVisible();
     }
 
+    private long closeButtonHideDuration = -1;
+
+    /** A quicker fade for the clear button when it hides (e.g. as search closes); showing keeps the usual timing. */
+    public void setCloseButtonHideDuration(long duration) {
+        closeButtonHideDuration = duration;
+    }
+
     private void checkCloseButtonVisible() {
-        animatorCloseIconVisible.setValue(closeButtonForcedVisible || editText.length() > 0, true);
+        final boolean visible = closeButtonForcedVisible || editText.length() > 0;
+        if (closeButtonHideDuration > 0 && visible != animatorCloseIconVisible.getValue()) {
+            animatorCloseIconVisible.setDuration(visible ? 380 : closeButtonHideDuration);
+            animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
+        }
+        animatorCloseIconVisible.setValue(visible, true);
     }
 
     @Override
@@ -495,11 +521,12 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             FiltersView.MediaFilterData filter = localFilters.get(i);
             ActionBarMenuItem.SearchFilterView searchFilterView;
             if (filter.reaction != null) {
-                searchFilterView = new ActionBarMenuItem.ReactionFilterView(getContext(), resourcesProvider, true);
+                searchFilterView = new ActionBarMenuItem.ReactionFilterView(getContext(), resourcesProvider, false);
             } else {
-                searchFilterView = new ActionBarMenuItem.SearchFilterView(getContext(), resourcesProvider, true);
+                searchFilterView = new ActionBarMenuItem.SearchFilterView(getContext(), resourcesProvider, false);
             }
 
+            searchFilterView.setGlass();
             searchFilterView.setData(filter);
             searchFilterView.setOnClickListener(view -> {
                 int index = currentSearchFilters.indexOf(searchFilterView.getFilter());

@@ -19,6 +19,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.PointF;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.BitmapDrawable;
@@ -44,15 +45,15 @@ import org.json.JSONObject;
 import org.telegram.DispatchQueuePriority;
 import org.telegram.messenger.secretmedia.EncryptedFileInputStream;
 import org.telegram.messenger.utils.BitmapsCache;
-import org.telegram.messenger.wallpaper.WallpaperGiftBitmapDrawable;
+import org.telegram.utils.wallpaper.WallpaperGiftBitmapDrawable;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
-import org.telegram.ui.Components.Point;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+import org.telegram.ui.Components.RLottieDiceDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.SlotsDrawable;
 import org.telegram.ui.Components.ThemePreviewDrawable;
@@ -69,6 +70,7 @@ import java.io.InputStreamReader;
 import java.io.InterruptedIOException;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.URL;
@@ -126,9 +128,9 @@ public class ImageLoader {
     private LinkedList<HttpImageTask> httpTasks = new LinkedList<>();
     private LinkedList<ArtworkLoadTask> artworkTasks = new LinkedList<>();
     private DispatchQueuePriority cacheOutQueue = new DispatchQueuePriority("cacheOutQueue");
-    private DispatchQueue cacheThumbOutQueue = new DispatchQueue("cacheThumbOutQueue");
-    private DispatchQueue thumbGeneratingQueue = new DispatchQueue("thumbGeneratingQueue");
-    private DispatchQueue imageLoadQueue = new DispatchQueue("imageLoadQueue");
+    private DispatchQueue2 cacheThumbOutQueue = new DispatchQueue2("cacheThumbOutQueue");
+    private DispatchQueue2 thumbGeneratingQueue = new DispatchQueue2("thumbGeneratingQueue");
+    private DispatchQueue2 imageLoadQueue = new DispatchQueue2("imageLoadQueue");
     private HashMap<String, String> replacedBitmaps = new HashMap<>();
     private ConcurrentHashMap<String, long[]> fileProgresses = new ConcurrentHashMap<>();
     private HashMap<String, ThumbGenerateTask> thumbGenerateTasks = new HashMap<>();
@@ -254,27 +256,60 @@ public class ImageLoader {
             InputStream httpConnectionStream = null;
             boolean done = false;
 
-            URLConnection httpConnection = null;
+            HttpURLConnection httpConnection = null;
             try {
                 URL downloadUrl = new URL(url);
-                httpConnection = downloadUrl.openConnection();
-                httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                httpConnection.setConnectTimeout(5000);
-                httpConnection.setReadTimeout(5000);
-                if (httpConnection instanceof HttpURLConnection) {
-                    HttpURLConnection httpURLConnection = (HttpURLConnection) httpConnection;
-                    httpURLConnection.setInstanceFollowRedirects(true);
-                    int status = httpURLConnection.getResponseCode();
-                    if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM || status == HttpURLConnection.HTTP_SEE_OTHER) {
-                        String newUrl = httpURLConnection.getHeaderField("Location");
-                        String cookies = httpURLConnection.getHeaderField("Set-Cookie");
-                        downloadUrl = new URL(newUrl);
-                        httpConnection = downloadUrl.openConnection();
-                        httpConnection.setRequestProperty("Cookie", cookies);
-                        httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
+                String cookies = null;
+                int redirectCount = 0;
+                while (true) {
+                    if (!isSafeHttpUrl(downloadUrl)) {
+                        canRetry = false;
+                        return false;
                     }
+                    URLConnection connection = downloadUrl.openConnection();
+                    if (!(connection instanceof HttpURLConnection)) {
+                        canRetry = false;
+                        return false;
+                    }
+                    httpConnection = (HttpURLConnection) connection;
+                    httpConnection.setInstanceFollowRedirects(false);
+                    httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
+                    if (cookies != null) {
+                        httpConnection.setRequestProperty("Cookie", cookies);
+                    }
+                    httpConnection.setConnectTimeout(5000);
+                    httpConnection.setReadTimeout(5000);
+                    int status = httpConnection.getResponseCode();
+                    if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                            || status == HttpURLConnection.HTTP_MOVED_PERM
+                            || status == HttpURLConnection.HTTP_SEE_OTHER
+                            || status == 307
+                            || status == 308) {
+                        if (++redirectCount > 5) {
+                            canRetry = false;
+                            httpConnection.disconnect();
+                            return false;
+                        }
+                        String newUrl = httpConnection.getHeaderField("Location");
+                        String newCookies = httpConnection.getHeaderField("Set-Cookie");
+                        httpConnection.disconnect();
+                        if (TextUtils.isEmpty(newUrl)) {
+                            canRetry = false;
+                            return false;
+                        }
+                        URL nextUrl = new URL(downloadUrl, newUrl);
+                        if (downloadUrl.getHost().equalsIgnoreCase(nextUrl.getHost())) {
+                            if (newCookies != null) {
+                                cookies = newCookies;
+                            }
+                        } else {
+                            cookies = null;
+                        }
+                        downloadUrl = nextUrl;
+                        continue;
+                    }
+                    break;
                 }
-                httpConnection.connect();
                 httpConnectionStream = httpConnection.getInputStream();
 
                 fileOutputStream = new RandomAccessFile(tempFile, "rws");
@@ -795,7 +830,7 @@ public class ImageLoader {
                 }
                 float scaleFactor = Math.min((float) w / size, (float) h / size);
                 if (scaleFactor > 1) {
-                    Bitmap scaledBitmap = Bitmaps.createScaledBitmap(originalBitmap, (int) (w / scaleFactor), (int) (h / scaleFactor), true);
+                    Bitmap scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, (int) (w / scaleFactor), (int) (h / scaleFactor), true);
                     if (scaledBitmap != originalBitmap) {
                         originalBitmap.recycle();
                         originalBitmap = scaledBitmap;
@@ -863,6 +898,18 @@ public class ImageLoader {
 
         @Override
         public void run() {
+            try {
+                runInternal();
+            } finally {
+                // the queue thread is shared: once the task is done, cancel() must not interrupt whatever runs next
+                synchronized (sync) {
+                    runningThread = null;
+                }
+                Thread.interrupted();
+            }
+        }
+
+        private void runInternal() {
             synchronized (sync) {
                 runningThread = Thread.currentThread();
                 Thread.interrupted();
@@ -980,7 +1027,7 @@ public class ImageLoader {
                     if ("\uD83C\uDFB0".equals(diceEmoji)) {
                         lottieDrawable = new SlotsDrawable(diceEmoji, w, h);
                     } else {
-                        lottieDrawable = new RLottieDrawable(diceEmoji, w, h);
+                        lottieDrawable = new RLottieDiceDrawable(diceEmoji, w, h);
                     }
                 } else {
                     File f = cacheImage.finalFilePath;
@@ -1026,10 +1073,12 @@ public class ImageLoader {
                             cacheOptions.firstFrame = true;
                         }
                     }
+
+                    final boolean isSingleChannel = cacheImage.imageLocation != null && MessageObject.isTextColorEmoji(cacheImage.imageLocation.document);
                     if (compressed) {
-                        lottieDrawable = new RLottieDrawable(cacheImage.finalFilePath, decompressGzip(cacheImage.finalFilePath), w, h, cacheOptions, limitFps, null, fitzModifier);
+                        lottieDrawable = new RLottieDrawable(cacheImage.finalFilePath, decompressGzip(cacheImage.finalFilePath), w, h, cacheOptions, limitFps, null, fitzModifier, isSingleChannel);
                     } else {
-                        lottieDrawable = new RLottieDrawable(cacheImage.finalFilePath, w, h, cacheOptions, limitFps, null, fitzModifier);
+                        lottieDrawable = new RLottieDrawable(cacheImage.finalFilePath, null, w, h, cacheOptions, limitFps, null, fitzModifier, isSingleChannel);
                     }
                 }
                 if (lastFrameBitmap || firstFrameBitmap) {
@@ -1137,8 +1186,8 @@ public class ImageLoader {
                 if (fistFrame) {
                     Bitmap bitmap = fileDrawable.getFrameAtTime(0, false);
 
-                    fileDrawable.recycle();
                     Thread.interrupted();
+                    fileDrawable.recycle();
                     if (bitmap == null) {
                         onPostExecute(null);
                     } else {
@@ -1198,10 +1247,6 @@ public class ImageLoader {
 
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inSampleSize = 1;
-
-                if (Build.VERSION.SDK_INT < 21) {
-                    opts.inPurgeable = true;
-                }
 
                 float w_filter = 0;
                 float h_filter = 0;
@@ -1339,7 +1384,7 @@ public class ImageLoader {
                             }
                         }
 
-                        if (opts.inPurgeable || secureDocumentKey != null) {
+                        if (secureDocumentKey != null) {
                             RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
                             int len = (int) f.length();
                             int offset = 0;
@@ -1385,9 +1430,9 @@ public class ImageLoader {
                             if (cacheImage.filter != null) {
                                 float bitmapW = image.getWidth();
                                 float bitmapH = image.getHeight();
-                                if (!opts.inPurgeable && w_filter != 0 && bitmapW != w_filter && bitmapW > w_filter + 20) {
+                                if (w_filter != 0 && bitmapW != w_filter && bitmapW > w_filter + 20) {
                                     float scaleFactor = bitmapW / w_filter;
-                                    Bitmap scaledBitmap = Bitmaps.createScaledBitmap(image, (int) w_filter, (int) (bitmapH / scaleFactor), true);
+                                    Bitmap scaledBitmap = Bitmap.createScaledBitmap(image, (int) w_filter, (int) (bitmapH / scaleFactor), true);
                                     if (image != scaledBitmap) {
                                         image.recycle();
                                         image = scaledBitmap;
@@ -1395,15 +1440,15 @@ public class ImageLoader {
                                 }
                             }
                             if (checkInversion) {
-                                needInvert = Utilities.needInvert(image, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes()) != 0;
+                                needInvert = Utilities.needInvert(image) != 0;
                             }
                             if (blurType == 1) {
                                 if (image.getConfig() == Bitmap.Config.ARGB_8888) {
-                                    Utilities.blurBitmap(image, 3, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
+                                    Utilities.blurBitmap(image, 3);
                                 }
                             } else if (blurType == 2) {
                                 if (image.getConfig() == Bitmap.Config.ARGB_8888) {
-                                    Utilities.blurBitmap(image, 1, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
+                                    Utilities.blurBitmap(image, 1);
                                 }
                             } else if (blurType == 3 || blurType == 4) {
                                 if (image.getConfig() == Bitmap.Config.ARGB_8888) {
@@ -1422,12 +1467,10 @@ public class ImageLoader {
                                         image.recycle();
                                         image = nbitmap;
                                     }
-                                    Utilities.blurBitmap(image, 7, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
-                                    Utilities.blurBitmap(image, 7, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
-                                    Utilities.blurBitmap(image, 7, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
+                                    Utilities.blurBitmap(image, 7);
+                                    Utilities.blurBitmap(image, 7);
+                                    Utilities.blurBitmap(image, 7);
                                 }
-                            } else if (blurType == 0 && opts.inPurgeable) {
-                                Utilities.pinBitmap(image);
                             }
                         }
                     } catch (Throwable e) {
@@ -1438,9 +1481,6 @@ public class ImageLoader {
                         int delay = 20;
                         if (mediaId != null) {
                             delay = 0;
-                        }
-                        if (delay != 0 && lastCacheOutTime != 0 && lastCacheOutTime > SystemClock.elapsedRealtime() - delay && Build.VERSION.SDK_INT < 21) {
-                            Thread.sleep(delay);
                         }
                         lastCacheOutTime = SystemClock.elapsedRealtime();
                         synchronized (sync) {
@@ -1498,7 +1538,7 @@ public class ImageLoader {
                                 is.close();
                             }
 
-                            if (image == null) {
+                            if (image == null && (secureDocumentKey != null || inEncryptedFile)) {
                                 try {
                                     RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
                                     int len = (int) f.length();
@@ -1540,19 +1580,19 @@ public class ImageLoader {
                             if (cacheImage.filter != null) {
                                 float bitmapW = image.getWidth();
                                 float bitmapH = image.getHeight();
-                                if (!opts.inPurgeable && w_filter != 0 && bitmapW != w_filter && bitmapW > w_filter + 20) {
+                                if (w_filter != 0 && bitmapW != w_filter && bitmapW > w_filter + 20) {
                                     Bitmap scaledBitmap;
                                     if (bitmapW > bitmapH && w_filter > h_filter) {
                                         float scaleFactor = bitmapW / w_filter;
                                         if (scaleFactor > 1) {
-                                            scaledBitmap = Bitmaps.createScaledBitmap(image, (int) w_filter, (int) (bitmapH / scaleFactor), true);
+                                            scaledBitmap = Bitmap.createScaledBitmap(image, (int) w_filter, (int) (bitmapH / scaleFactor), true);
                                         } else {
                                             scaledBitmap = image;
                                         }
                                     } else {
                                         float scaleFactor = bitmapH / h_filter;
                                         if (scaleFactor > 1) {
-                                            scaledBitmap = Bitmaps.createScaledBitmap(image, (int) (bitmapW / scaleFactor), (int) h_filter, true);
+                                            scaledBitmap = Bitmap.createScaledBitmap(image, (int) (bitmapW / scaleFactor), (int) h_filter, true);
                                         } else {
                                             scaledBitmap = image;
                                         }
@@ -1568,28 +1608,25 @@ public class ImageLoader {
                                         int w = image.getWidth();
                                         int h = image.getHeight();
                                         if (w * h > 150 * 150) {
-                                            b = Bitmaps.createScaledBitmap(image, 100, 100, false);
+                                            b = Bitmap.createScaledBitmap(image, 100, 100, false);
                                         }
-                                        needInvert = Utilities.needInvert(b, opts.inPurgeable ? 0 : 1, b.getWidth(), b.getHeight(), b.getRowBytes()) != 0;
+                                        needInvert = Utilities.needInvert(b) != 0;
                                         if (b != image) {
                                             b.recycle();
                                         }
                                     }
                                     if (blurType != 0 && (bitmapH > 100 || bitmapW > 100)) {
-                                        image = Bitmaps.createScaledBitmap(image, 80, 80, false);
+                                        image = Bitmap.createScaledBitmap(image, 80, 80, false);
                                         bitmapH = 80;
                                         bitmapW = 80;
                                     }
                                     if (blurType != 0 && bitmapH < 100 && bitmapW < 100) {
                                         if (image.getConfig() == Bitmap.Config.ARGB_8888) {
-                                            Utilities.blurBitmap(image, 3, opts.inPurgeable ? 0 : 1, image.getWidth(), image.getHeight(), image.getRowBytes());
+                                            Utilities.blurBitmap(image, 3);
                                         }
                                         blured = true;
                                     }
                                 }
-                            }
-                            if (!blured && opts.inPurgeable) {
-                                Utilities.pinBitmap(image);
                             }
                         }
                     } catch (Throwable e) {
@@ -1790,44 +1827,68 @@ public class ImageLoader {
         return drawable;
     }
 
+    private static Bitmap strippedPhotoFallbackBitmap;
+
+    private static synchronized Bitmap getStrippedPhotoFallbackBitmap() {
+        if (strippedPhotoFallbackBitmap == null || strippedPhotoFallbackBitmap.isRecycled()) {
+            strippedPhotoFallbackBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            strippedPhotoFallbackBitmap.eraseColor(0xFF000000);
+        }
+        return strippedPhotoFallbackBitmap;
+    }
+
     public static Bitmap getStrippedPhotoBitmap(byte[] photoBytes, String filter) {
-        int len = photoBytes.length - 3 + Bitmaps.header.length + Bitmaps.footer.length;
-        byte[] bytes = bytesLocal.get();
-        byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-        if (data == null) {
-            bytes = data = new byte[len];
-            bytesLocal.set(bytes);
+        if (photoBytes == null || photoBytes.length < 3) {
+            return getStrippedPhotoFallbackBitmap();
         }
-        System.arraycopy(Bitmaps.header, 0, data, 0, Bitmaps.header.length);
-        System.arraycopy(photoBytes, 3, data, Bitmaps.header.length, photoBytes.length - 3);
-        System.arraycopy(Bitmaps.footer, 0, data, Bitmaps.header.length + photoBytes.length - 3, Bitmaps.footer.length);
 
-        data[164] = photoBytes[1];
-        data[166] = photoBytes[2];
+        try {
+            int len = photoBytes.length - 3 + Bitmaps.header.length + Bitmaps.footer.length;
+            byte[] bytes = bytesLocal.get();
+            byte[] data = bytes != null && bytes.length >= len ? bytes : null;
+            if (data == null) {
+                bytes = data = new byte[len];
+                bytesLocal.set(bytes);
+            }
+            System.arraycopy(Bitmaps.header, 0, data, 0, Bitmaps.header.length);
+            System.arraycopy(photoBytes, 3, data, Bitmaps.header.length, photoBytes.length - 3);
+            System.arraycopy(Bitmaps.footer, 0, data, Bitmaps.header.length + photoBytes.length - 3, Bitmaps.footer.length);
 
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        final boolean isRound = !TextUtils.isEmpty(filter) && filter.contains("r");
-        options.inPreferredConfig = SharedConfig.deviceIsHigh() || isRound ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
-        Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, len, options);
-        if (isRound) {
-            Bitmap nbitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), bitmap.getConfig());
-            Canvas canvas = new Canvas(nbitmap);
-            canvas.save();
-            final float s = 1.2f;
-            canvas.scale(s, s, bitmap.getWidth() / 2f, bitmap.getHeight() / 2f);
-            canvas.drawBitmap(bitmap, 0, 0, null);
-            canvas.restore();
-            android.graphics.Path path = new android.graphics.Path();
-            path.addCircle(bitmap.getWidth() / 2f, bitmap.getHeight() / 2f, Math.min(bitmap.getWidth(), bitmap.getHeight()) / 2f, android.graphics.Path.Direction.CW);
-            canvas.clipPath(path);
-            canvas.drawBitmap(bitmap, 0, 0, null);
-            bitmap.recycle();
-            bitmap = nbitmap;
+            data[164] = photoBytes[1];
+            data[166] = photoBytes[2];
+
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            final boolean isRound = !TextUtils.isEmpty(filter) && filter.contains("r");
+            options.inPreferredConfig = SharedConfig.deviceIsHigh() || isRound ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, len, options);
+            if (bitmap == null) {
+                return getStrippedPhotoFallbackBitmap();
+            }
+
+            if (isRound) {
+                Bitmap nbitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), bitmap.getConfig());
+                Canvas canvas = new Canvas(nbitmap);
+                canvas.save();
+                final float s = 1.2f;
+                canvas.scale(s, s, bitmap.getWidth() / 2f, bitmap.getHeight() / 2f);
+                canvas.drawBitmap(bitmap, 0, 0, null);
+                canvas.restore();
+                android.graphics.Path path = new android.graphics.Path();
+                path.addCircle(bitmap.getWidth() / 2f, bitmap.getHeight() / 2f, Math.min(bitmap.getWidth(), bitmap.getHeight()) / 2f, android.graphics.Path.Direction.CW);
+                canvas.clipPath(path);
+                canvas.drawBitmap(bitmap, 0, 0, null);
+                bitmap.recycle();
+                bitmap = nbitmap;
+            }
+            if (!TextUtils.isEmpty(filter) && filter.contains("b")) {
+                Utilities.blurBitmap(bitmap, 3);
+            }
+            return bitmap;
+        } catch (Exception e) {
+            FileLog.e(e);
         }
-        if (bitmap != null && !TextUtils.isEmpty(filter) && filter.contains("b")) {
-            Utilities.blurBitmap(bitmap, 3, 1, bitmap.getWidth(), bitmap.getHeight(), bitmap.getRowBytes());
-        }
-        return bitmap;
+
+        return getStrippedPhotoFallbackBitmap();
     }
 
     private class CacheImage {
@@ -2339,12 +2400,9 @@ public class ImageLoader {
 
     private int sizeOfBitmapDrawable(BitmapDrawable value) {
         if (value instanceof AnimatedFileDrawable) {
-            AnimatedFileDrawable animatedFileDrawable = (AnimatedFileDrawable) value;
-            int maxSize = animatedFileDrawable.getRenderingHeight() * animatedFileDrawable.getRenderingWidth() * 4 * 3;
-            maxSize = Math.max(animatedFileDrawable.getIntrinsicHeight() * value.getIntrinsicWidth() * 4 * 3, maxSize);
-            return maxSize;
+            return ((AnimatedFileDrawable) value).estimateSizeInCache();
         } if (value instanceof RLottieDrawable) {
-            return value.getIntrinsicWidth() * value.getIntrinsicHeight() * 4 * 2;
+            return ((RLottieDrawable) value).estimateSizeInCache();
         }
         return value.getBitmap().getByteCount();
     }
@@ -2477,7 +2535,7 @@ public class ImageLoader {
                 }
                 telegramPath.mkdirs();
 
-                if (Build.VERSION.SDK_INT >= 19 && !telegramPath.isDirectory()) {
+                if (!telegramPath.isDirectory()) {
                     ArrayList<File> dirs = AndroidUtilities.getDataDirs();
                     for (int a = 0, N = dirs.size(); a < N; a++) {
                         File dir = dirs.get(a);
@@ -3821,6 +3879,56 @@ public class ImageLoader {
         return new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.MD5(url) + "." + ext);
     }
 
+    public static boolean isHttpUrl(String url) {
+        if (TextUtils.isEmpty(url)) {
+            return false;
+        }
+        try {
+            URL parsed = new URL(url);
+            String protocol = parsed.getProtocol();
+            return ("http".equalsIgnoreCase(protocol) || "https".equalsIgnoreCase(protocol)) && !TextUtils.isEmpty(parsed.getHost());
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    public static boolean isSafeHttpUrl(URL url) throws UnknownHostException {
+        if (url == null) {
+            return false;
+        }
+        String protocol = url.getProtocol();
+        if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+            return false;
+        }
+        String host = url.getHost();
+        if (TextUtils.isEmpty(host)) {
+            return false;
+        }
+        InetAddress[] addresses = InetAddress.getAllByName(host);
+        if (addresses == null || addresses.length == 0) {
+            return false;
+        }
+        for (InetAddress address : addresses) {
+            if (address.isAnyLocalAddress()
+                    || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress()
+                    || address.isSiteLocalAddress()
+                    || address.isMulticastAddress()) {
+                return false;
+            }
+            byte[] raw = address.getAddress();
+            if (raw != null) {
+                if (raw.length == 4 && ((raw[0] & 0xff) == 0 || ((raw[0] & 0xff) == 100 && (raw[1] & 0xc0) == 64))) {
+                    return false;
+                }
+                if (raw.length == 16 && (raw[0] & 0xfe) == 0xfc) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     public void loadHttpFile(String url, String defaultExt, int currentAccount) {
         if (url == null || url.length() == 0 || httpFileLoadTasksByKeys.containsKey(url)) {
             return;
@@ -3965,7 +4073,6 @@ public class ImageLoader {
             }
             bmOptions.inSampleSize = sample;
         }
-        bmOptions.inPurgeable = Build.VERSION.SDK_INT < 21;
 
         Matrix matrix = null;
         try {
@@ -4005,10 +4112,9 @@ public class ImageLoader {
             try {
                 b = BitmapFactory.decodeFile(path, bmOptions);
                 if (b != null) {
-                    if (bmOptions.inPurgeable) {
-                        Utilities.pinBitmap(b);
-                    }
-                    Bitmap newBitmap = Bitmaps.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), matrix, true);
+                    int width = b.getWidth();
+                    int height = b.getHeight();
+                    Bitmap newBitmap = Bitmap.createBitmap(b, 0, 0, width, height, matrix, true);
                     if (newBitmap != b) {
                         b.recycle();
                         b = newBitmap;
@@ -4020,12 +4126,11 @@ public class ImageLoader {
                 try {
                     if (b == null) {
                         b = BitmapFactory.decodeFile(path, bmOptions);
-                        if (b != null && bmOptions.inPurgeable) {
-                            Utilities.pinBitmap(b);
-                        }
                     }
                     if (b != null) {
-                        Bitmap newBitmap = Bitmaps.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), matrix, true);
+                        int width = b.getWidth();
+                        int height = b.getHeight();
+                        Bitmap newBitmap = Bitmap.createBitmap(b, 0, 0, width, height, matrix, true);
                         if (newBitmap != b) {
                             b.recycle();
                             b = newBitmap;
@@ -4039,10 +4144,9 @@ public class ImageLoader {
             try {
                 b = BitmapFactory.decodeStream(inputStream, null, bmOptions);
                 if (b != null) {
-                    if (bmOptions.inPurgeable) {
-                        Utilities.pinBitmap(b);
-                    }
-                    Bitmap newBitmap = Bitmaps.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), matrix, true);
+                    int width = b.getWidth();
+                    int height = b.getHeight();
+                    Bitmap newBitmap = Bitmap.createBitmap(b, 0, 0, width, height, matrix, true);
                     if (newBitmap != b) {
                         b.recycle();
                         b = newBitmap;
@@ -4151,7 +4255,7 @@ public class ImageLoader {
     private static TLRPC.PhotoSize scaleAndSaveImageInternal(TLRPC.PhotoSize photoSize, Bitmap bitmap, Bitmap.CompressFormat compressFormat, boolean progressive, int w, int h, float photoW, float photoH, float scaleFactor, int quality, boolean cache, boolean scaleAnyway, boolean forceCacheDir) throws Exception {
         Bitmap scaledBitmap;
         if (scaleFactor > 1 || scaleAnyway) {
-            scaledBitmap = Bitmaps.createScaledBitmap(bitmap, w, h, true);
+            scaledBitmap = Bitmap.createScaledBitmap(bitmap, w, h, true);
         } else {
             scaledBitmap = bitmap;
         }
@@ -4289,7 +4393,10 @@ public class ImageLoader {
 
     public static String getHttpUrlExtension(String url, String defaultExt) {
         String ext = null;
-        String last = Uri.parse(url).getLastPathSegment();
+        String last = lastPathSegmentFast(url);
+        if (last == null) {
+            last = Uri.parse(url).getLastPathSegment();
+        }
         if (!TextUtils.isEmpty(last) && last.length() > 1) {
             url = last;
         }
@@ -4301,6 +4408,36 @@ public class ImageLoader {
             ext = defaultExt;
         }
         return ext;
+    }
+
+    /**
+     * Uri.getLastPathSegment() for the plain case, without Uri's per-segment charset decoder:
+     * nothing to decode (no '%'), no query or fragment, and a non-empty path that doesn't end with '/'.
+     * Returns null when the url is not such a case, and the caller falls back to Uri.
+     */
+    private static String lastPathSegmentFast(String url) {
+        if (url == null || url.isEmpty() || url.charAt(url.length() - 1) == '/'
+                || url.indexOf('%') >= 0 || url.indexOf('?') >= 0 || url.indexOf('#') >= 0) {
+            return null;
+        }
+        // Uri takes everything before the first ':' as the scheme, wherever that ':' is
+        final int schemeEnd = url.indexOf(':');
+        final int pathStart;
+        if (schemeEnd >= 0) {
+            if (!url.startsWith("//", schemeEnd + 1)) {
+                return null;
+            }
+            pathStart = url.indexOf('/', schemeEnd + 3);
+        } else if (url.startsWith("//")) {
+            pathStart = url.indexOf('/', 2);
+        } else {
+            pathStart = 0;
+        }
+        if (pathStart < 0) {
+            return null;
+        }
+        final int lastSlash = url.lastIndexOf('/');
+        return lastSlash < pathStart ? url.substring(pathStart) : url.substring(lastSlash + 1);
     }
 
     public static void saveMessageThumbs(TLRPC.Message message) {
@@ -4593,13 +4730,13 @@ public class ImageLoader {
             if (file.exists() && message.grouped_id == 0) {
                 int h = photoSize.h;
                 int w = photoSize.w;
-                Point point = ChatMessageCell.getMessageSize(w, h);
+                PointF point = ChatMessageCell.getMessageSize(w, h);
                 String key = String.format(Locale.US, "%d_%d@%d_%d_b", photoSize.location.volume_id, photoSize.location.local_id, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density));
                 if (!getInstance().isInMemCache(key, false)) {
                     Bitmap bitmap = ImageLoader.loadBitmap(file.getPath(), null, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), false);
                     if (bitmap != null) {
-                        Utilities.blurBitmap(bitmap, 3, 1, bitmap.getWidth(), bitmap.getHeight(), bitmap.getRowBytes());
-                        Bitmap scaledBitmap = Bitmaps.createScaledBitmap(bitmap, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
+                        Utilities.blurBitmap(bitmap, 3);
+                        Bitmap scaledBitmap = Bitmap.createScaledBitmap(bitmap, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
                         if (scaledBitmap != bitmap) {
                             bitmap.recycle();
                             bitmap = scaledBitmap;
@@ -4629,13 +4766,13 @@ public class ImageLoader {
                         }
                     }
 
-                    Point point = ChatMessageCell.getMessageSize(w, h);
+                    PointF point = ChatMessageCell.getMessageSize(w, h);
                     String key = String.format(Locale.US, "%s_false@%d_%d_b", ImageLocation.getStrippedKey(message, message, size), (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density));
                     if (!getInstance().isInMemCache(key, false)) {
                         Bitmap b = getStrippedPhotoBitmap(size.bytes, null);
                         if (b != null) {
-                            Utilities.blurBitmap(b, 3, 1, b.getWidth(), b.getHeight(), b.getRowBytes());
-                            Bitmap scaledBitmap = Bitmaps.createScaledBitmap(b, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
+                            Utilities.blurBitmap(b, 3);
+                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(b, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
                             if (scaledBitmap != b) {
                                 b.recycle();
                                 b = scaledBitmap;

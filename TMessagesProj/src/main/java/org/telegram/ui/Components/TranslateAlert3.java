@@ -52,6 +52,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.spoilers.SpoilersTextView;
 import org.telegram.ui.GradientClip;
@@ -59,6 +60,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
@@ -73,8 +75,8 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         closeView = new ImageView(context);
         closeView.setScaleType(ImageView.ScaleType.CENTER);
         closeView.setImageResource(R.drawable.ic_close_white);
-        closeView.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        closeView.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .10f)));
+        ThemeBind.colorFilter(closeView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider, PorterDuff.Mode.SRC_ATOP);
+        ThemeBind.selectorBackground(closeView, Theme.createSelectorDrawable(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .10f)), null, ThemeBind.multAlpha(Theme.key_windowBackgroundWhiteBlackText, .10f), resourcesProvider);
         actionBar.addView(closeView, LayoutHelper.createFrame(54, 54, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 8, 0));
         ScaleStateListAnimator.apply(closeView, .1f, 1.5f);
         closeView.setOnClickListener(v -> this.dismiss());
@@ -480,6 +482,10 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         public final CheckBox2 emojifyCheckbox;
         public final TextView emojifyTextView;
 
+        public final LinearLayout anotherExample;
+        public final ImageView anotherExampleIcon;
+        public final TextView anotherExampleText;
+
         public Header(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -528,13 +534,30 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             emojifyCheckbox.setDrawBackgroundAsArc(10);
             emojifyContainer.addView(emojifyCheckbox, LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
             emojifyTextView = new TextView(context);
-            emojifyTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+            ThemeBind.textColor(emojifyTextView, Theme.key_dialogTextBlack, resourcesProvider);
             emojifyTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emojifyTextView.setTypeface(AndroidUtilities.bold());
             emojifyTextView.setText(LocaleController.getString(R.string.AIEditorEmojify));
             emojifyContainer.addView(emojifyTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 3, -1, 2, 0));
             addView(emojifyContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, -3, -6, -3));
             ScaleStateListAnimator.apply(emojifyContainer, 0.025f, 1.5f);
+
+            anotherExample = new LinearLayout(context);
+            anotherExample.setPadding(dp(6), dp(3), dp(6), dp(3));
+            anotherExample.setOrientation(LinearLayout.HORIZONTAL);
+            anotherExample.setVisibility(View.GONE);
+            addView(anotherExample, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, -6, 0));
+            ScaleStateListAnimator.apply(anotherExample, 0.025f, 1.5f);
+
+            anotherExampleIcon = new ImageView(context);
+            anotherExampleIcon.setImageResource(R.drawable.mini_replace2);
+            anotherExample.addView(anotherExampleIcon, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
+
+            anotherExampleText = new TextView(context);
+            anotherExampleText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            anotherExampleText.setTypeface(AndroidUtilities.bold());
+            anotherExampleText.setText(getString(R.string.AIEditorAnotherExample));
+            anotherExample.addView(anotherExampleText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
 
             updateColors();
         }
@@ -552,9 +575,19 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 ScaleStateListAnimator.reset(layout2);
             }
             emojifyContainer.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 24, 24));
+            anotherExampleIcon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), PorterDuff.Mode.SRC_IN));
+            anotherExampleText.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+            anotherExample.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), .10f), dp(8), dp(8)));
+        }
+        @Override
+        public void addColorKeys(HashSet<Integer> colors) {
+            colors.add(Theme.key_windowBackgroundWhiteBlackText);
+            colors.add(Theme.key_windowBackgroundWhiteBlueHeader);
+            colors.add(Theme.key_listSelector);
+            colors.add(Theme.key_featuredStickers_addButton);
         }
 
-        public void set(CharSequence text1, CharSequence text2, CharSequence text3, View.OnClickListener onText2Click, boolean emojify, View.OnClickListener onEmojifyClick) {
+        public void set(CharSequence text1, CharSequence text2, CharSequence text3, View.OnClickListener onText2Click, boolean emojify, View.OnClickListener onEmojifyClick, View.OnClickListener onAnotherExampleClick) {
             text1View.setText(text1);
             text2View.setText(text2);
             text3View.setText(text3);
@@ -564,6 +597,17 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             emojifyCheckbox.setChecked(emojify, false);
             emojifyContainer.setVisibility(onEmojifyClick != null ? View.VISIBLE : View.GONE);
             emojifyContainer.setOnClickListener(onEmojifyClick);
+            anotherExample.setVisibility(onAnotherExampleClick != null ? View.VISIBLE : View.GONE);
+            anotherExample.setOnClickListener(v -> {
+                anotherExampleIcon.animate()
+                    .rotation(anotherExampleIcon.getRotation() + 180)
+                    .setDuration(380)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .start();
+                if (onAnotherExampleClick != null) {
+                    onAnotherExampleClick.onClick(v);
+                }
+            });
             updateColors();
         }
 
@@ -582,7 +626,12 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
-                ((Header) view).set(item.text, item.subtext, item.textValue, item.clickCallback, item.checked, item.clickCallback2);
+                ((Header) view).set(
+                    item.text, item.subtext,
+                    item.textValue, item.clickCallback,
+                    item.checked, item.clickCallback2,
+                    item.object instanceof OnClickListener ? (View.OnClickListener) item.object : null
+                );
             }
 
             public static UItem of(
@@ -592,7 +641,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 CharSequence text3,
                 View.OnClickListener onClick
             ) {
-                return of(id, text1, text2, text3, onClick, false, null);
+                return of(id, text1, text2, text3, onClick, false, null, null);
             }
 
             public static UItem of(
@@ -600,9 +649,10 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 CharSequence text1,
                 CharSequence text2,
                 CharSequence text3,
-                View.OnClickListener onClick,
+                OnClickListener onClick,
                 boolean emojify,
-                View.OnClickListener onEmojifyClick
+                OnClickListener onEmojifyClick,
+                OnClickListener onAnotherExampleClick
             ) {
                 final UItem item = UItem.ofFactory(Factory.class);
                 item.id = id;
@@ -612,6 +662,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 item.clickCallback = onClick;
                 item.checked = emojify;
                 item.clickCallback2 = onEmojifyClick;
+                item.object = onAnotherExampleClick;
                 return item;
             }
 
@@ -678,10 +729,23 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             moreView = new TextView(context);
             moreView.setText(getString(R.string.DescriptionMore));
-            moreView.setPadding(dp(8), 0, dp(8), 0);
+            // [AI-ALWAYS] "more" pill: label optically centred in its 18dp pill (x-height centre on the pill centre, no font
+            // padding), and the pill centred on the x-height of the 16sp line it continues
+            moreView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            moreView.setIncludeFontPadding(false);
             moreView.setGravity(Gravity.CENTER);
+            final android.graphics.Rect xb = new android.graphics.Rect();
+            final Paint.FontMetrics mfm = moreView.getPaint().getFontMetrics();
+            moreView.getPaint().getTextBounds("x", 0, 1, xb);
+            // baseline coords, y down: x-height centre vs line-box centre; > 0 = the label sits low -> pad the bottom
+            final float delta = xb.top / 2f - (mfm.ascent + mfm.descent) / 2f;
+            final int vPad = Math.round(Math.abs(delta) * 2);
+            moreView.setPadding(dp(8), delta < 0 ? vPad : 0, dp(8), delta > 0 ? vPad : 0);
             ScaleStateListAnimator.apply(moreView);
-            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, 1, 0, 0));
+            final Paint.FontMetrics sfm = shortTextView.getPaint().getFontMetrics();
+            shortTextView.getPaint().getTextBounds("x", 0, 1, xb);
+            final float lineXCentre = (shortTextView.getIncludeFontPadding() ? -sfm.top : -sfm.ascent) + xb.top / 2f; // px from the row top
+            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, Math.max(0, (lineXCentre - dp(9)) / AndroidUtilities.density), 0, 0));
 
             textView = new SpoilersTextView(context) {
                 @Override
@@ -702,6 +766,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             copyButton = new ImageView(context);
             copyButton.setImageResource(R.drawable.msg_copy);
             copyButton.setScaleType(ImageView.ScaleType.CENTER);
+            copyButton.setContentDescription(getString(R.string.Copy));
             ScaleStateListAnimator.apply(copyButton);
             addView(copyButton, LayoutHelper.createFrame(38, 38, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, -20 + 4, -16 + 4));
             copyButton.setVisibility(View.GONE);
@@ -720,6 +785,14 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             setHandlesColor(Theme.getColor(Theme.key_chat_TextSelectionCursor, resourcesProvider));
             copyButton.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), PorterDuff.Mode.SRC_IN));
             copyButton.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), 0.10f)));
+        }
+        @Override
+        public void addColorKeys(HashSet<Integer> colors) {
+            colors.add(Theme.key_windowBackgroundWhiteBlackText);
+            colors.add(Theme.key_windowBackgroundWhiteBlueHeader);
+            colors.add(Theme.key_chat_inTextSelectionHighlight);
+            colors.add(Theme.key_chat_TextSelectionCursor);
+            colors.add(Theme.key_featuredStickers_addButton);
         }
 
         public void setHandlesColor(int color) {
@@ -749,14 +822,17 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     final int start = text.getSpanStart(spans[i]);
                     final int end = text.getSpanEnd(spans[i]);
                     text.removeSpan(spans[i]);
-                    text.setSpan(
-                        new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
-                            .setHeight(spans[i].height)
-                            .setAlpha(spans[i].alpha)
-                            .setFullWidth(spans[i].fullWidth),
-                        start, end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    );
+                    final LoadingSpan ns = new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
+                        .setHeight(spans[i].height)
+                        .setAlpha(spans[i].alpha)
+                        .setFullWidth(spans[i].fullWidth);
+                    // [AI-ALWAYS] AI Editor skeleton lines (full width) in Night: a slight lightening of the island -
+                    // white ~7 % bars with a ~11.5 % white shimmer (span alpha divided out); Day keeps the text-colour tints
+                    if (spans[i].fullWidth && androidx.core.graphics.ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)) > .5f) {
+                        final float a = Math.max(.05f, spans[i].alpha);
+                        ns.setColors(Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .07f / a)), Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .115f / a)));
+                    }
+                    text.setSpan(ns, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
 
@@ -882,5 +958,26 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             }
         }
 
+    }
+
+    private int lastButtonContainerColor, lastBackgroundColor;
+
+    @Override
+    public void onThemeColorsChanged() {
+        try {
+            super.onThemeColorsChanged();
+            final int gray = getThemedColor(Theme.key_windowBackgroundGray);
+            if (gray != lastBackgroundColor) {
+                lastBackgroundColor = gray;
+                setBackgroundColor(gray);
+            }
+            if (buttonContainer != null && buttonContainer.getBackground() instanceof GradientDrawable && gray != lastButtonContainerColor) {
+                // recolor in place: no new drawable per theme frame
+                lastButtonContainerColor = gray;
+                ((GradientDrawable) buttonContainer.getBackground()).setColors(new int[] { Theme.multAlpha(gray, 0.0f), gray, gray });
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 }

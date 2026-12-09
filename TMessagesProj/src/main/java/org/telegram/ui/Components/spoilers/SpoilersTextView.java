@@ -44,8 +44,10 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
     protected List<SpoilerEffect> spoilers = new ArrayList<>();
     private Stack<SpoilerEffect> spoilersPool = new Stack<>();
     private boolean isSpoilersRevealed;
+    private boolean revealPending;
+    private boolean revealInProgress;
+    private int revealGeneration;
     private Path path = new Path();
-    private Paint xRefPaint;
     public boolean allowClickSpoilers = true;
 
     public int cacheType = AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
@@ -82,17 +84,42 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         this.resourcesProvider = resourcesProvider;
 
         clickDetector = new SpoilersClickDetector(this, spoilers, (eff, x, y) -> {
-            if (isSpoilersRevealed || !revealOnClick) return;
-
-            eff.setOnRippleEndCallback(()->post(()->{
-                isSpoilersRevealed = true;
-                invalidateSpoilers();
-            }));
-
-            float rad = (float) Math.sqrt(Math.pow(getWidth(), 2) + Math.pow(getHeight(), 2));
-            for (SpoilerEffect ef : spoilers)
-                ef.startRipple(x, y, rad);
+            if (isSpoilersRevealed || revealPending || revealInProgress || !revealOnClick) return;
+            startReveal(x, y);
         });
+    }
+
+    public void reveal() {
+        if (isSpoilersRevealed || revealInProgress) return;
+        // setText() can leave the old layout in place until the next traversal.
+        revealPending = true;
+        if (getLayout() == null || isLayoutRequested()) return;
+
+        startReveal(getWidth() / 2f - getPaddingLeft(),
+            getHeight() / 2f - getPaddingTop() + getScrollY());
+    }
+
+    private void startReveal(float x, float y) {
+        revealPending = false;
+        if (spoilers.isEmpty()) {
+            isSpoilersRevealed = true;
+            invalidateSpoilers();
+            return;
+        }
+
+        revealInProgress = true;
+        final int generation = ++revealGeneration;
+        spoilers.get(0).setOnRippleEndCallback(() -> post(() -> {
+            if (generation != revealGeneration) return;
+            revealInProgress = false;
+            isSpoilersRevealed = true;
+            invalidateSpoilers();
+        }));
+
+        final float radius = (float) Math.hypot(getWidth(), getHeight());
+        for (SpoilerEffect spoiler : spoilers) {
+            spoiler.startRipple(x, y, radius);
+        }
     }
 
     private CharacterStyle currentLinkLoading;
@@ -187,6 +214,9 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
 
     @Override
     public void setText(CharSequence text, BufferType type) {
+        revealGeneration++;
+        revealPending = false;
+        revealInProgress = false;
         isSpoilersRevealed = false;
         super.setText(text, type);
     }
@@ -244,27 +274,31 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         }
         canvas.restore();
 
-        canvas.save();
-        path.rewind();
-        for (SpoilerEffect eff : spoilers) {
-            Rect bounds = eff.getBounds();
-            path.addRect(bounds.left + pl, bounds.top + pt, bounds.right + pl, bounds.bottom + pt, Path.Direction.CW);
-        }
-        canvas.clipPath(path, Region.Op.DIFFERENCE);
-        Emoji.emojiDrawingUseAlpha = useAlphaForEmoji;
-        super.onDraw(canvas);
-        Emoji.emojiDrawingUseAlpha = true;
-        canvas.restore();
+        if (spoilers.isEmpty()) {
+            super.onDraw(canvas);
+        } else {
+            canvas.save();
+            path.rewind();
+            for (SpoilerEffect eff : spoilers) {
+                Rect bounds = eff.getBounds();
+                path.addRect(bounds.left + pl, bounds.top + pt, bounds.right + pl, bounds.bottom + pt, Path.Direction.CW);
+            }
+            canvas.clipPath(path, Region.Op.DIFFERENCE);
+            Emoji.emojiDrawingUseAlpha = useAlphaForEmoji;
+            super.onDraw(canvas);
+            Emoji.emojiDrawingUseAlpha = true;
+            canvas.restore();
 
-        canvas.save();
-        canvas.clipPath(path);
-        path.rewind();
-        if (!spoilers.isEmpty()) {
-            spoilers.get(0).getRipplePath(path);
+            if (spoilers.get(0).hasRipplePath()) {
+                canvas.save();
+                canvas.clipPath(path);
+                path.rewind();
+                spoilers.get(0).getRipplePath(path);
+                canvas.clipPath(path);
+                super.onDraw(canvas);
+                canvas.restore();
+            }
         }
-        canvas.clipPath(path);
-        super.onDraw(canvas);
-        canvas.restore();
 
         updateAnimatedEmoji(false);
         if (animatedEmoji != null) {
@@ -277,7 +311,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         if (!spoilers.isEmpty()) {
             boolean useAlphaLayer = spoilers.get(0).getRippleProgress() != -1;
             if (useAlphaLayer) {
-                canvas.saveLayer(0, 0, getMeasuredWidth(), getMeasuredHeight(), null, canvas.ALL_SAVE_FLAG);
+                canvas.saveLayer(0, 0, getMeasuredWidth(), getMeasuredHeight(), null, Canvas.ALL_SAVE_FLAG);
             } else {
                 canvas.save();
             }
@@ -290,12 +324,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
             if (useAlphaLayer) {
                 path.rewind();
                 spoilers.get(0).getRipplePath(path);
-                if (xRefPaint == null) {
-                    xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    xRefPaint.setColor(0xff000000);
-                    xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-                }
-                canvas.drawPath(path, xRefPaint);
+                canvas.drawPath(path, Theme.PAINT_CLEAR);
             }
             canvas.restore();
         }
@@ -311,6 +340,11 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         invalidateSpoilers();
+        if (revealPending) {
+            // onLayout may still report isLayoutRequested(), so start directly.
+            startReveal(getWidth() / 2f - getPaddingLeft(),
+                getHeight() / 2f - getPaddingTop() + getScrollY());
+        }
     }
 
     private Layout lastLayout = null;

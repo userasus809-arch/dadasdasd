@@ -11,13 +11,13 @@ package org.telegram.messenger;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.PointF;
 import android.graphics.SurfaceTexture;
 import android.text.TextUtils;
 import android.view.View;
 
 import org.telegram.messenger.video.MediaCodecPlayer;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
-import org.telegram.messenger.video.VideoPlayerHolderBase;
 import org.telegram.tgnet.AbstractSerializedData;
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
@@ -29,9 +29,8 @@ import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.Paint.PaintTypeface;
 import org.telegram.ui.Components.Paint.Views.LinkPreview;
 import org.telegram.ui.Components.PhotoFilterView;
-import org.telegram.ui.Components.Point;
+import org.telegram.ui.Components.RLottieNative;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
-import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Stories.recorder.CollageLayout;
 import org.telegram.ui.Stories.recorder.StoryEntry;
 import org.telegram.ui.Stories.recorder.Weather;
@@ -40,8 +39,6 @@ import java.io.File;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public class VideoEditedInfo {
 
@@ -145,6 +142,8 @@ public class VideoEditedInfo {
         public static final byte TYPE_LINK = 7;
         public static final byte TYPE_WEATHER = 8;
         public static final byte TYPE_VIDEO = 9;
+        public static final byte TYPE_CAPTION = 11; // a text shown from captionStart to captionEnd (ms of the video)
+        private static final byte TYPE_CAPTION_NO_WORDS = 10; // as first saved, without its words: read as TYPE_CAPTION
 
         public byte type;
         public byte subType;
@@ -178,8 +177,7 @@ public class VideoEditedInfo {
         public TLRPC.Document document;
         public Object parentObject;
 
-        public int[] metadata;
-        public long ptr;
+        public RLottieNative lottieNative;
         public float currentFrame;
         public float framesPerDraw;
         public Bitmap bitmap;
@@ -201,6 +199,10 @@ public class VideoEditedInfo {
         public long roundLeft;
         public long roundRight;
         public long roundDuration;
+
+        public long captionStart;
+        public long captionEnd;
+        public int[] captionWords; // 4 ints a word: char start, char end (in text), start ms, end ms (of the video)
 
         public int W, H;
         public ReactionsLayoutInBubble.VisibleReaction visibleReaction;
@@ -273,6 +275,17 @@ public class VideoEditedInfo {
                 roundLeft = data.readInt64(exception);
                 roundRight = data.readInt64(exception);
                 roundDuration = data.readInt64(exception);
+            } else if (type == TYPE_CAPTION || type == TYPE_CAPTION_NO_WORDS) {
+                captionStart = data.readInt64(exception);
+                captionEnd = data.readInt64(exception);
+                if (type == TYPE_CAPTION) {
+                    final int wordsCount = data.readInt32(exception);
+                    if (wordsCount > 0 && wordsCount <= 4096) {
+                        captionWords = new int[wordsCount];
+                        for (int i = 0; i < wordsCount; ++i) captionWords[i] = data.readInt32(exception);
+                    }
+                }
+                type = TYPE_CAPTION;
             } else if (type == TYPE_PHOTO) {
                 segmentedPath = data.readString(exception);
                 int magic = data.readInt32(exception);
@@ -349,6 +362,12 @@ public class VideoEditedInfo {
                 data.writeInt64(roundLeft);
                 data.writeInt64(roundRight);
                 data.writeInt64(roundDuration);
+            } else if (type == TYPE_CAPTION) {
+                data.writeInt64(captionStart);
+                data.writeInt64(captionEnd);
+                final int wordsCount = captionWords == null || captionWords.length > 4096 ? 0 : captionWords.length;
+                data.writeInt32(wordsCount);
+                for (int i = 0; i < wordsCount; ++i) data.writeInt32(captionWords[i]);
             } else if (type == TYPE_PHOTO) {
                 data.writeString(segmentedPath);
                 if (crop != null) {
@@ -396,8 +415,7 @@ public class VideoEditedInfo {
             entity.textViewY = textViewY;
             entity.document = document;
             entity.parentObject = parentObject;
-            entity.metadata = metadata;
-            entity.ptr = ptr;
+            entity.lottieNative = lottieNative;
             entity.currentFrame = currentFrame;
             entity.framesPerDraw = framesPerDraw;
             entity.bitmap = bitmap;
@@ -415,6 +433,9 @@ public class VideoEditedInfo {
             entity.roundDuration = roundDuration;
             entity.roundLeft = roundLeft;
             entity.roundRight = roundRight;
+            entity.captionStart = captionStart;
+            entity.captionEnd = captionEnd;
+            entity.captionWords = captionWords;
             entity.linkSettings = linkSettings;
             entity.weather = weather;
             return entity;
@@ -604,7 +625,9 @@ public class VideoEditedInfo {
                             filterState.blurType = serializedData.readInt32(false);
                             filterState.sharpenValue = serializedData.readFloat(false);
                             filterState.blurExcludeSize = serializedData.readFloat(false);
-                            filterState.blurExcludePoint = new Point(serializedData.readFloat(false), serializedData.readFloat(false));
+                            float x = serializedData.readFloat(false);
+                            float y = serializedData.readFloat(false);
+                            filterState.blurExcludePoint = new PointF(x, y);
                             filterState.blurExcludeBlurSize = serializedData.readFloat(false);
                             filterState.blurAngle = serializedData.readFloat(false);
 

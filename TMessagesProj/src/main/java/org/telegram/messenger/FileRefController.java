@@ -9,6 +9,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tgnet.tl.TL_ephemeral;
+import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Stories.StoriesController;
@@ -154,6 +156,10 @@ public class FileRefController extends BaseController {
             return null;
         } else if (args[0] instanceof TLRPC.TL_messages_sendMedia && ((TLRPC.TL_messages_sendMedia) args[0]).media instanceof TLRPC.TL_inputMediaPoll && parentObject instanceof ArrayList) {
             return null;
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPaidMedia && parentObject instanceof ArrayList) {
+            return null;
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPoll && parentObject instanceof ArrayList) {
+            return null;
         }
         if (args[0] instanceof StoriesController.BotPreview) {
             StoriesController.BotPreview storyItem = (StoriesController.BotPreview) args[0];
@@ -228,6 +234,37 @@ public class FileRefController extends BaseController {
                     }
                 }
             }
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage) {
+            TL_ephemeral.TL_sendMessage req = (TL_ephemeral.TL_sendMessage) args[0];
+            if (req.media instanceof TLRPC.TL_inputMediaDocument) {
+                TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) req.media;
+                final TLRPC.InputFileLocation location = new TLRPC.TL_inputDocumentFileLocation();
+                location.id = mediaDocument.id.id;
+                return new Pair<>(location, "file_" + mediaDocument.id.id);
+            } else if (req.media instanceof TLRPC.TL_inputMediaPhoto) {
+                TLRPC.TL_inputMediaPhoto mediaPhoto = (TLRPC.TL_inputMediaPhoto) req.media;
+                final TLRPC.InputFileLocation location = new TLRPC.TL_inputPhotoFileLocation();
+                location.id = mediaPhoto.id.id;
+                return new Pair<>(location, "photo_" + mediaPhoto.id.id);
+            } else if (req.media instanceof TLRPC.TL_inputMediaPaidMedia) {
+                TLRPC.TL_inputMediaPaidMedia paidMedia = (TLRPC.TL_inputMediaPaidMedia) req.media;
+                if (parentObject instanceof ArrayList) {
+                    /* processed earlier */
+                } else if (paidMedia.extended_media.size() == 1) {
+                    TLRPC.InputMedia inputMedia = paidMedia.extended_media.get(0);
+                    if (inputMedia instanceof TLRPC.TL_inputMediaDocument) {
+                        TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) inputMedia;
+                        final TLRPC.InputFileLocation location = new TLRPC.TL_inputDocumentFileLocation();
+                        location.id = mediaDocument.id.id;
+                        return new Pair<>(location, "file_" + mediaDocument.id.id);
+                    } else if (inputMedia instanceof TLRPC.TL_inputMediaPhoto) {
+                        TLRPC.TL_inputMediaPhoto mediaPhoto = (TLRPC.TL_inputMediaPhoto) inputMedia;
+                        final TLRPC.InputFileLocation location = new TLRPC.TL_inputPhotoFileLocation();
+                        location.id = mediaPhoto.id.id;
+                        return new Pair<>(location, "photo_" + mediaPhoto.id.id);
+                    }
+                }
+            }
         } else if (args[0] instanceof TLRPC.TL_messages_editMessage) {
             TLRPC.TL_messages_editMessage req = (TLRPC.TL_messages_editMessage) args[0];
             if (req.media instanceof TLRPC.TL_inputMediaDocument) {
@@ -241,6 +278,16 @@ public class FileRefController extends BaseController {
                 location.id = mediaPhoto.id.id;
                 return new Pair<>(location, "photo_" + mediaPhoto.id.id);
             }
+        } else if (args[0] instanceof TLRPC.InputPhoto) {
+            TLRPC.InputPhoto photo = (TLRPC.InputPhoto) args[0];
+            final TLRPC.InputFileLocation location = new TLRPC.TL_inputPhotoFileLocation();
+            location.id = photo.id;
+            return new Pair<>(location, "photo_" + photo.id);
+        } else if (args[0] instanceof TLRPC.InputDocument) {
+            TLRPC.InputDocument document = (TLRPC.InputDocument) args[0];
+            final TLRPC.InputFileLocation location = new TLRPC.TL_inputDocumentFileLocation();
+            location.id = document.id;
+            return new Pair<>(location, "file_" + document.id);
         } else if (args[0] instanceof TLRPC.TL_messages_addPollAnswer) {
             TLRPC.TL_messages_addPollAnswer req = (TLRPC.TL_messages_addPollAnswer) args[0];
             if (req.answer.input_media instanceof TLRPC.TL_inputMediaDocument) {
@@ -335,6 +382,20 @@ public class FileRefController extends BaseController {
                 requestReference(parentObject, media, req);
             }
             return;
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPaidMedia && parentObject instanceof ArrayList) {
+            TL_ephemeral.TL_sendMessage req = (TL_ephemeral.TL_sendMessage) args[0];
+            TLRPC.TL_inputMediaPaidMedia paidMedia = (TLRPC.TL_inputMediaPaidMedia) req.media;
+            ArrayList<Object> parentObjects = (ArrayList<Object>) parentObject;
+            multiMediaCache.put(req, args);
+            for (int a = 0, size = paidMedia.extended_media.size(); a < size; a++) {
+                TLRPC.InputMedia media = paidMedia.extended_media.get(a);
+                parentObject = parentObjects.get(a);
+                if (parentObject == null) {
+                    continue;
+                }
+                requestReference(parentObject, media, req);
+            }
+            return;
         }
         Pair<TLRPC.InputFileLocation, String> locationAndKey = getLocationAndKey(parentObject, args);
         if (locationAndKey == null) {
@@ -395,6 +456,8 @@ public class FileRefController extends BaseController {
                 cacheKey = "fav";
             } else if ("update".equals(string)) {
                 cacheKey = "update";
+            } else if ("speech_model".equals(string)) { // [DICTATION] the speech models' list
+                cacheKey = "speech_model";
             }
         }
 
@@ -493,6 +556,7 @@ public class FileRefController extends BaseController {
         } else if (parentObject instanceof MessageObject) {
             MessageObject messageObject = (MessageObject) parentObject;
             long channelId = messageObject.getChannelId();
+            TLRPC.InputPeer richMessagePeer = getMessagesController().getInputPeer(messageObject.getDialogId());
             if (messageObject.scheduled) {
                 TLRPC.TL_messages_getScheduledMessages req = new TLRPC.TL_messages_getScheduledMessages();
                 req.peer = getMessagesController().getInputPeer(messageObject.getDialogId());
@@ -503,6 +567,11 @@ public class FileRefController extends BaseController {
                 req.shortcut_id = messageObject.getQuickReplyId();
                 req.flags |= 1;
                 req.id.add(messageObject.getRealId());
+                getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
+            } else if (messageObject.messageOwner != null && messageObject.messageOwner.rich_message != null && richMessagePeer != null) {
+                TL_iv.getRichMessage req = new TL_iv.getRichMessage();
+                req.peer = richMessagePeer;
+                req.id = messageObject.getRealId();
                 getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
             } else if (channelId != 0) {
                 TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
@@ -548,7 +617,7 @@ public class FileRefController extends BaseController {
                 TLRPC.TL_messages_getChats req = new TLRPC.TL_messages_getChats();
                 req.id.add(chat.id);
                 getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
-            } else if (chat instanceof TLRPC.TL_channel) {
+            } else if (chat instanceof TLRPC.TL_channel || chat instanceof TLRPC.TL_community) {
                 TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
                 req.id.add(MessagesController.getInputChannel(chat));
                 getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
@@ -589,6 +658,11 @@ public class FileRefController extends BaseController {
                 if (req.source == null) {
                     req.source = "";
                 }
+                getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
+            } else if ("speech_model".equals(string)) {
+                // [DICTATION] a speech model (or the VAD) from messages.getTranscriptionModels: the list again, fresh references
+                TLRPC.TL_messages_getTranscriptionModels req = new TLRPC.TL_messages_getTranscriptionModels();
+                req.version = org.telegram.ui.Dictation.DictationAsr.version();
                 getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
             } else if (string.startsWith("avatar_")) {
                 long id = Utilities.parseLong(string);
@@ -746,8 +820,67 @@ public class FileRefController extends BaseController {
                 multiMediaCache.remove(sendMedia);
                 AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequestMulti(sendMedia, (ArrayList<MessageObject>) objects[1], (ArrayList<String>) objects[2], null, (SendMessagesHelper.DelayedMessage) objects[4], (Boolean) objects[5]));
             }
+        } else if (requester.args.length >= 2 && requester.args[1] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) requester.args[1]).media instanceof TLRPC.TL_inputMediaPaidMedia && (requester.args[0] instanceof TLRPC.TL_inputMediaPhoto || requester.args[0] instanceof TLRPC.TL_inputMediaDocument)) {
+            TL_ephemeral.TL_sendMessage sendMedia = (TL_ephemeral.TL_sendMessage) requester.args[1];
+            Object[] objects = multiMediaCache.get(sendMedia);
+            if (objects == null) {
+                return true;
+            }
+
+            TLRPC.InputMedia inputMedia = null;
+            if (requester.args[0] instanceof TLRPC.TL_inputMediaDocument) {
+                TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) requester.args[0];
+                inputMedia = mediaDocument;
+                if (fromCache && isSameReference(mediaDocument.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaDocument.id.file_reference = file_reference;
+            } else if (requester.args[0] instanceof TLRPC.TL_inputMediaPhoto) {
+                TLRPC.TL_inputMediaPhoto mediaPhoto = (TLRPC.TL_inputMediaPhoto) requester.args[0];
+                inputMedia = mediaPhoto;
+                if (fromCache && isSameReference(mediaPhoto.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaPhoto.id.file_reference = file_reference;
+            }
+
+            TLRPC.TL_inputMediaPaidMedia paidMedia = (TLRPC.TL_inputMediaPaidMedia) sendMedia.media;
+
+            int index = paidMedia.extended_media.indexOf(inputMedia);
+            if (index < 0) {
+                return true;
+            }
+            ArrayList<Object> parentObjects = (ArrayList<Object>) objects[3];
+            parentObjects.set(index, null);
+
+            boolean done = true;
+            for (int a = 0, size; a < parentObjects.size(); a++) {
+                if (parentObjects.get(a) != null) {
+                    done = false;
+                }
+            }
+            if (done) {
+                multiMediaCache.remove(sendMedia);
+                AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequestMulti(sendMedia, (ArrayList<MessageObject>) objects[1], (ArrayList<String>) objects[2], null, (SendMessagesHelper.DelayedMessage) objects[4], (Boolean) objects[5]));
+            }
         } else if (requester.args[0] instanceof TLRPC.TL_messages_sendMedia) {
             TLRPC.TL_messages_sendMedia req = (TLRPC.TL_messages_sendMedia) requester.args[0];
+            if (req.media instanceof TLRPC.TL_inputMediaDocument) {
+                TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) req.media;
+                if (fromCache && isSameReference(mediaDocument.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaDocument.id.file_reference = file_reference;
+            } else if (req.media instanceof TLRPC.TL_inputMediaPhoto) {
+                TLRPC.TL_inputMediaPhoto mediaPhoto = (TLRPC.TL_inputMediaPhoto) req.media;
+                if (fromCache && isSameReference(mediaPhoto.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaPhoto.id.file_reference = file_reference;
+            }
+            AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequest((TLObject) requester.args[0], (MessageObject) requester.args[1], (String) requester.args[2], (SendMessagesHelper.DelayedMessage) requester.args[3], (Boolean) requester.args[4], (SendMessagesHelper.DelayedMessage) requester.args[5], null, null, (Boolean) requester.args[6]));
+        } else if (requester.args[0] instanceof TL_ephemeral.TL_sendMessage) {
+            TL_ephemeral.TL_sendMessage req = (TL_ephemeral.TL_sendMessage) requester.args[0];
             if (req.media instanceof TLRPC.TL_inputMediaDocument) {
                 TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) req.media;
                 if (fromCache && isSameReference(mediaDocument.id.file_reference, file_reference)) {
@@ -778,6 +911,24 @@ public class FileRefController extends BaseController {
                 mediaPhoto.id.file_reference = file_reference;
             }
             AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequest((TLObject) requester.args[0], (MessageObject) requester.args[1], (String) requester.args[2], (SendMessagesHelper.DelayedMessage) requester.args[3], (Boolean) requester.args[4], (SendMessagesHelper.DelayedMessage) requester.args[5], null, null, (Boolean) requester.args[6]));
+        } else if (requester.args[0] instanceof TLRPC.InputPhoto || requester.args[0] instanceof TLRPC.InputDocument) {
+            // refreshed reference for a single rich message photo/document; patch it and re-run the edit
+            if (requester.args[0] instanceof TLRPC.InputPhoto) {
+                TLRPC.InputPhoto photo = (TLRPC.InputPhoto) requester.args[0];
+                if (fromCache && isSameReference(photo.file_reference, file_reference)) {
+                    return false;
+                }
+                photo.file_reference = file_reference;
+            } else {
+                TLRPC.InputDocument document = (TLRPC.InputDocument) requester.args[0];
+                if (fromCache && isSameReference(document.file_reference, file_reference)) {
+                    return false;
+                }
+                document.file_reference = file_reference;
+            }
+            if (requester.args.length > 1 && requester.args[1] instanceof Runnable) {
+                AndroidUtilities.runOnUIThread((Runnable) requester.args[1]);
+            }
         } else if (requester.args[0] instanceof TLRPC.TL_messages_addPollAnswer) {
             TLRPC.TL_messages_addPollAnswer req = (TLRPC.TL_messages_addPollAnswer) requester.args[0];
             if (req.answer.input_media instanceof TLRPC.TL_inputMediaDocument) {
@@ -898,7 +1049,16 @@ public class FileRefController extends BaseController {
                 multiMediaCache.remove(req);
                 AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequestMulti(req, (ArrayList<MessageObject>) objects[1], (ArrayList<String>) objects[2], null, (SendMessagesHelper.DelayedMessage) objects[4], (Boolean) objects[5]));
             }
+        } else if ((args[0] instanceof TLRPC.TL_inputMediaDocument || args[0] instanceof TLRPC.TL_inputMediaPhoto) && args[1] instanceof TL_ephemeral.TL_sendMessage) {
+            TL_ephemeral.TL_sendMessage req = (TL_ephemeral.TL_sendMessage) args[1];
+            Object[] objects = multiMediaCache.get(req);
+            if (objects != null) {
+                multiMediaCache.remove(req);
+                AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequestMulti(req, (ArrayList<MessageObject>) objects[1], (ArrayList<String>) objects[2], null, (SendMessagesHelper.DelayedMessage) objects[4], (Boolean) objects[5]));
+            }
         } else if (args[0] instanceof TLRPC.TL_messages_sendMedia && !(((TLRPC.TL_messages_sendMedia) args[0]).media instanceof TLRPC.TL_inputMediaPaidMedia) && !(((TLRPC.TL_messages_sendMedia) args[0]).media instanceof TLRPC.TL_inputMediaPoll) || args[0] instanceof TLRPC.TL_messages_editMessage || args[0] instanceof TLRPC.TL_messages_addPollAnswer) {
+            AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequest((TLObject) args[0], (MessageObject) args[1], (String) args[2], (SendMessagesHelper.DelayedMessage) args[3], (Boolean) args[4], (SendMessagesHelper.DelayedMessage) args[5], null, null, (Boolean) args[6]));
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage && !(((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPaidMedia) && !(((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPoll) || args[0] instanceof TLRPC.TL_messages_editMessage || args[0] instanceof TLRPC.TL_messages_addPollAnswer) {
             AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequest((TLObject) args[0], (MessageObject) args[1], (String) args[2], (SendMessagesHelper.DelayedMessage) args[3], (Boolean) args[4], (SendMessagesHelper.DelayedMessage) args[5], null, null, (Boolean) args[6]));
         } else if (args[0] instanceof TLRPC.TL_messages_saveGif) {
             TLRPC.TL_messages_saveGif req = (TLRPC.TL_messages_saveGif) args[0];
@@ -976,7 +1136,7 @@ public class FileRefController extends BaseController {
                     FileLog.e("debug_loading: " + operation.getCacheFileFinal().getName() + " can't update file reference: " + error.code + " " + error.text);
                 }
             }
-            if (requester.location instanceof TLRPC.TL_inputFileLocation || requester.location instanceof TLRPC.TL_inputPeerPhotoFileLocation) {
+            if (requester.location instanceof TLRPC.TL_inputFileLocation || requester.location instanceof TLRPC.TL_inputPeerPhotoFileLocation || requester.location instanceof TLRPC.TL_inputDocumentFileLocation) {
                 locationReplacement = new TLRPC.InputFileLocation[1];
                 needReplacement = new boolean[1];
             }
@@ -1005,6 +1165,8 @@ public class FileRefController extends BaseController {
                                     break;
                                 }
                             }
+                        } else if (message.rich_message != null) {
+                            result = getFileReferenceForRichMessage(message.rich_message, requester.location, needReplacement, locationReplacement);
                         } else if (message.media instanceof TLRPC.TL_messageMediaPoll) {
                             result = getFileReferenceForPoll((TLRPC.TL_messageMediaPoll) message.media, requester.location, needReplacement, locationReplacement);
                         } else if (message.media != null) {
@@ -1181,7 +1343,9 @@ public class FileRefController extends BaseController {
                 if (!vector.objects.isEmpty()) {
                     for (int i = 0, size10 = vector.objects.size(); i < size10; i++) {
                         Object object = vector.objects.get(i);
-                        if (object instanceof TLRPC.User) {
+                        if (object instanceof TLRPC.TL_transcriptionModel) { // [DICTATION]
+                            result = getFileReference(((TLRPC.TL_transcriptionModel) object).document, null, requester.location, needReplacement, locationReplacement);
+                        } else if (object instanceof TLRPC.User) {
                             TLRPC.User user = (TLRPC.User) object;
                             result = getFileReference(user, requester.location, needReplacement, locationReplacement);
                             if (cache && result != null) {
@@ -1346,7 +1510,7 @@ public class FileRefController extends BaseController {
         byte[] result = null;
         TLRPC.InputFileLocation[] locationReplacement = null;
         boolean[] needReplacement = null;
-        if (location instanceof TLRPC.TL_inputFileLocation || location instanceof TLRPC.TL_inputPeerPhotoFileLocation) {
+        if (location instanceof TLRPC.TL_inputFileLocation || location instanceof TLRPC.TL_inputPeerPhotoFileLocation || location instanceof TLRPC.TL_inputDocumentFileLocation) {
             locationReplacement = new TLRPC.InputFileLocation[1];
             needReplacement = new boolean[1];
         }
@@ -1383,6 +1547,8 @@ public class FileRefController extends BaseController {
                                 break;
                             }
                         }
+                    } else if (message.rich_message != null) {
+                        result = getFileReferenceForRichMessage(message.rich_message, location, needReplacement, locationReplacement);
                     } else if (message.media instanceof TLRPC.TL_messageMediaPoll) {
                         result = getFileReferenceForPoll((TLRPC.TL_messageMediaPoll) message.media, location, needReplacement, locationReplacement);
                     } else if (message.media != null) {
@@ -1527,7 +1693,9 @@ public class FileRefController extends BaseController {
             if (!vector.objects.isEmpty()) {
                 for (int i = 0, size10 = vector.objects.size(); i < size10; i++) {
                     Object object = vector.objects.get(i);
-                    if (object instanceof TLRPC.User) {
+                    if (object instanceof TLRPC.TL_transcriptionModel) { // [DICTATION]
+                        result = getFileReference(((TLRPC.TL_transcriptionModel) object).document, null, location, needReplacement, locationReplacement);
+                    } else if (object instanceof TLRPC.User) {
                         TLRPC.User user = (TLRPC.User) object;
                         result = getFileReference(user, location, needReplacement, locationReplacement);
                     } else if (object instanceof TLRPC.Chat) {
@@ -1667,6 +1835,20 @@ public class FileRefController extends BaseController {
         return result;
     }
 
+    private byte[] getFileReferenceForRichMessage(TL_iv.RichMessage richMessage, TLRPC.InputFileLocation location, boolean[] needReplacement, TLRPC.InputFileLocation[] locationReplacement) {
+        if (richMessage == null) return null;
+        byte[] result = null;
+        for (TLRPC.Photo photo : richMessage.photos) {
+            result = getFileReference(photo, location, needReplacement, locationReplacement);
+            if (result != null) return result;
+        }
+        for (TLRPC.Document document : richMessage.documents) {
+            result = getFileReference(document, null, location, needReplacement, locationReplacement);
+            if (result != null) return result;
+        }
+        return result;
+    }
+
     private byte[] getFileReferenceForMediaImpl(TLRPC.MessageMedia media, TLRPC.InputFileLocation location, boolean[] needReplacement, TLRPC.InputFileLocation[] locationReplacement) {
         if (media == null) {
             return null;
@@ -1704,8 +1886,27 @@ public class FileRefController extends BaseController {
             return false;
         } else if (args.length >= 2 && args[1] instanceof TLRPC.TL_messages_sendMedia && ((TLRPC.TL_messages_sendMedia) args[1]).media instanceof TLRPC.TL_inputMediaPoll && (args[0] instanceof TLRPC.TL_inputMediaPhoto || args[0] instanceof TLRPC.TL_inputMediaDocument)) {
             return false;
+        } else if (args.length >= 2 && args[1] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) args[1]).media instanceof TLRPC.TL_inputMediaPaidMedia && (args[0] instanceof TLRPC.TL_inputMediaPhoto || args[0] instanceof TLRPC.TL_inputMediaDocument)) {
+            return false;
+        } else if (args.length >= 2 && args[1] instanceof TL_ephemeral.TL_sendMessage && ((TL_ephemeral.TL_sendMessage) args[1]).media instanceof TLRPC.TL_inputMediaPoll && (args[0] instanceof TLRPC.TL_inputMediaPhoto || args[0] instanceof TLRPC.TL_inputMediaDocument)) {
+            return false;
         } else if (args[0] instanceof TLRPC.TL_messages_sendMedia) {
             TLRPC.TL_messages_sendMedia req = (TLRPC.TL_messages_sendMedia) args[0];
+            if (req.media instanceof TLRPC.TL_inputMediaDocument) {
+                TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) req.media;
+                if (isSameReference(mediaDocument.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaDocument.id.file_reference = file_reference;
+            } else if (req.media instanceof TLRPC.TL_inputMediaPhoto) {
+                TLRPC.TL_inputMediaPhoto mediaPhoto = (TLRPC.TL_inputMediaPhoto) req.media;
+                if (isSameReference(mediaPhoto.id.file_reference, file_reference)) {
+                    return false;
+                }
+                mediaPhoto.id.file_reference = file_reference;
+            }
+        } else if (args[0] instanceof TL_ephemeral.TL_sendMessage) {
+            TL_ephemeral.TL_sendMessage req = (TL_ephemeral.TL_sendMessage) args[0];
             if (req.media instanceof TLRPC.TL_inputMediaDocument) {
                 TLRPC.TL_inputMediaDocument mediaDocument = (TLRPC.TL_inputMediaDocument) req.media;
                 if (isSameReference(mediaDocument.id.file_reference, file_reference)) {
@@ -1870,6 +2071,8 @@ public class FileRefController extends BaseController {
                 cacheKey = "fav";
             } else if ("update".equals(string)) {
                 cacheKey = "update";
+            } else if ("speech_model".equals(string)) { // [DICTATION] the speech models' list
+                cacheKey = "speech_model";
             }
         }
 
@@ -1917,6 +2120,17 @@ public class FileRefController extends BaseController {
         }
         if (location instanceof TLRPC.TL_inputDocumentFileLocation) {
             if (document.id == location.id) {
+                if (needReplacement != null && replacement != null && document.access_hash != location.access_hash) {
+                    // a file reference only works with the access hash it was issued for: when the refreshed document
+                    // has another one (the old location came from a stale cache), the whole location is replaced
+                    final TLRPC.TL_inputDocumentFileLocation newLocation = new TLRPC.TL_inputDocumentFileLocation();
+                    newLocation.id = document.id;
+                    newLocation.access_hash = document.access_hash;
+                    newLocation.file_reference = document.file_reference;
+                    newLocation.thumb_size = location.thumb_size;
+                    replacement[0] = newLocation;
+                    needReplacement[0] = true;
+                }
                 return document.file_reference;
             }
         } else {
@@ -1951,26 +2165,43 @@ public class FileRefController extends BaseController {
 
     private boolean getPeerReferenceReplacement(TLRPC.User user, TLRPC.Chat chat, boolean big, TLRPC.InputFileLocation location, TLRPC.InputFileLocation[] replacement, boolean[] needReplacement) {
         if (needReplacement != null && needReplacement[0]) {
-            TLRPC.TL_inputPeerPhotoFileLocation inputPeerPhotoFileLocation = new TLRPC.TL_inputPeerPhotoFileLocation();
+            final TLRPC.TL_inputPeerPhotoFileLocation inputPeerPhotoFileLocation = new TLRPC.TL_inputPeerPhotoFileLocation();
             inputPeerPhotoFileLocation.id = location.volume_id;
             inputPeerPhotoFileLocation.volume_id = location.volume_id;
             inputPeerPhotoFileLocation.local_id = location.local_id;
             inputPeerPhotoFileLocation.big = big;
-            TLRPC.InputPeer peer;
+            final TLRPC.InputPeer peer;
             if (user != null) {
-                TLRPC.TL_inputPeerUser inputPeerUser = new TLRPC.TL_inputPeerUser();
-                inputPeerUser.user_id = user.id;
-                inputPeerUser.access_hash = user.access_hash;
-                inputPeerPhotoFileLocation.photo_id = user.photo.photo_id;
-                peer = inputPeerUser;
+                if (user.access_hash == 0 && user.fromMessageId != 0 && user.fromMessageDialogId != 0) {
+                    final TLRPC.TL_inputPeerUserFromMessage inputPeerUserFromMessage = new TLRPC.TL_inputPeerUserFromMessage();
+                    inputPeerUserFromMessage.user_id = user.id;
+                    inputPeerUserFromMessage.peer = getMessagesController().getInputPeer(user.fromMessageDialogId);
+                    inputPeerUserFromMessage.msg_id = user.fromMessageId;
+                    inputPeerPhotoFileLocation.photo_id = user.photo.photo_id;
+                    peer = inputPeerUserFromMessage;
+                } else {
+                    final TLRPC.TL_inputPeerUser inputPeerUser = new TLRPC.TL_inputPeerUser();
+                    inputPeerUser.user_id = user.id;
+                    inputPeerUser.access_hash = user.access_hash;
+                    inputPeerPhotoFileLocation.photo_id = user.photo.photo_id;
+                    peer = inputPeerUser;
+                }
             } else {
                 if (ChatObject.isChannel(chat)) {
-                    TLRPC.TL_inputPeerChannel inputPeerChannel = new TLRPC.TL_inputPeerChannel();
-                    inputPeerChannel.channel_id = chat.id;
-                    inputPeerChannel.access_hash = chat.access_hash;
-                    peer = inputPeerChannel;
+                    if (chat.access_hash == 0 && chat.fromMessageDialogId != 0 && chat.fromMessageId != 0) {
+                        final TLRPC.TL_inputPeerChannelFromMessage inputPeerChannelFromMessage = new TLRPC.TL_inputPeerChannelFromMessage();
+                        inputPeerChannelFromMessage.channel_id = chat.id;
+                        inputPeerChannelFromMessage.peer = getMessagesController().getInputPeer(chat.fromMessageDialogId);
+                        inputPeerChannelFromMessage.msg_id = chat.fromMessageId;
+                        peer = inputPeerChannelFromMessage;
+                    } else {
+                        final TLRPC.TL_inputPeerChannel inputPeerChannel = new TLRPC.TL_inputPeerChannel();
+                        inputPeerChannel.channel_id = chat.id;
+                        inputPeerChannel.access_hash = chat.access_hash;
+                        peer = inputPeerChannel;
+                    }
                 } else {
-                    TLRPC.TL_inputPeerChat inputPeerChat = new TLRPC.TL_inputPeerChat();
+                    final TLRPC.TL_inputPeerChat inputPeerChat = new TLRPC.TL_inputPeerChat();
                     inputPeerChat.chat_id = chat.id;
                     peer = inputPeerChat;
                 }

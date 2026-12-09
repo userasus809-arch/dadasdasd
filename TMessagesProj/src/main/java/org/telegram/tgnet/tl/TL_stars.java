@@ -31,6 +31,8 @@ public class TL_stars {
         public int locked_until_date;
         public boolean can_upgrade;
         public boolean auction;
+        /** starGift.new: a new gift of the store, marked with the "new" ribbon. */
+        public boolean is_new;
         public long id;
         public long gift_id;
         public TLRPC.Document sticker;
@@ -46,6 +48,10 @@ public class TL_stars {
         public boolean theme_available;
         public boolean burned;
         public boolean crafted;
+        public boolean onchain_sale;
+        public boolean fixed_sale;
+        public boolean my_sale;
+        public int fee_bps;
         public TLRPC.Peer theme_peer;
         public TLRPC.PeerColor peer_color;
         public TLRPC.Peer host_id;
@@ -67,6 +73,7 @@ public class TL_stars {
         public String auction_slug;
         public int gifts_per_round;
         public int offer_min_stars;
+        public long offer_min_amount;
         public int auction_start_date;
         public int upgrade_variants;
         public TL_starGiftBackground background;
@@ -96,6 +103,8 @@ public class TL_stars {
             switch (constructor) {
                 case TL_starGift.constructor:                   return new TL_starGift();
                 case TL_starGiftUnique.constructor:             return new TL_starGiftUnique();
+                case TL_starGiftUnique_layer234_old.constructor: return new TL_starGiftUnique_layer234_old();
+                case TL_starGiftUnique_layer233.constructor:    return new TL_starGiftUnique_layer233();
                 case TL_starGiftUnique_layer221.constructor:    return new TL_starGiftUnique_layer221();
                 case TL_starGiftUnique_layer219.constructor:    return new TL_starGiftUnique_layer219();
                 case TL_starGiftUnique_layer215.constructor:    return new TL_starGiftUnique_layer215();
@@ -139,7 +148,7 @@ public class TL_stars {
     }
 
     public static class TL_starGiftUnique extends StarGift {
-        public static final int constructor = 0x85f0a9cd;
+        public static final int constructor = 0x87214192;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -149,6 +158,15 @@ public class TL_stars {
             theme_available = hasFlag(flags, FLAG_9);
             burned = hasFlag(flags, FLAG_14);
             crafted = hasFlag(flags, FLAG_15);
+            onchain_sale = hasFlag(flags, FLAG_17);
+            fixed_sale = hasFlag(flags, FLAG_19);
+            my_sale = hasFlag(flags, FLAG_21);
+            if (hasFlag(flags, FLAG_18)) {
+                offer_min_amount = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_20)) {
+                fee_bps = stream.readInt32(exception);
+            }
             id = stream.readInt64(exception);
             gift_id = stream.readInt64(exception);
             title = stream.readString(exception);
@@ -206,6 +224,259 @@ public class TL_stars {
             flags = setFlag(flags, FLAG_9, theme_available);
             flags = setFlag(flags, FLAG_14, burned);
             flags = setFlag(flags, FLAG_15, crafted);
+            flags = setFlag(flags, FLAG_17, onchain_sale);
+            flags = setFlag(flags, FLAG_19, fixed_sale);
+            flags = setFlag(flags, FLAG_21, my_sale);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_18)) {
+                stream.writeInt64(offer_min_amount);
+            }
+            if (hasFlag(flags, FLAG_20)) {
+                stream.writeInt32(fee_bps);
+            }
+            stream.writeInt64(id);
+            stream.writeInt64(gift_id);
+            stream.writeString(title);
+            stream.writeString(slug);
+            stream.writeInt32(num);
+            if (hasFlag(flags, 1)) {
+                owner_id.serializeToStream(stream);
+            }
+            if (hasFlag(flags, 2)) {
+                stream.writeString(owner_name);
+            }
+            if (hasFlag(flags, 4)) {
+                stream.writeString(owner_address);
+            }
+            Vector.serialize(stream, attributes);
+            stream.writeInt32(availability_issued);
+            stream.writeInt32(availability_total);
+            if (hasFlag(flags, 8)) {
+                stream.writeString(gift_address);
+            }
+            if (hasFlag(flags, 16)) {
+                Vector.serialize(stream, resell_amount);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                released_by.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                stream.writeInt64(value_amount);
+                stream.writeString(value_currency);
+                stream.writeInt64(value_usd_amount);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                theme_peer.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_11)) {
+                peer_color.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_12)) {
+                host_id.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                stream.writeInt32(offer_min_stars);
+            }
+            if (hasFlag(flags, FLAG_16)) {
+                stream.writeInt32(craft_chance_permille);
+            }
+        }
+    }
+    public static class TL_starGiftUnique_layer234_old extends TL_starGiftUnique {
+        public static final int constructor = 0x5439ef98;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            require_premium = hasFlag(flags, FLAG_6);
+            resale_ton_only = hasFlag(flags, FLAG_7);
+            theme_available = hasFlag(flags, FLAG_9);
+            burned = hasFlag(flags, FLAG_14);
+            crafted = hasFlag(flags, FLAG_15);
+            onchain_sale = hasFlag(flags, FLAG_17);
+            if (hasFlag(flags, FLAG_18)) {
+                offer_min_amount = stream.readInt64(exception);
+            }
+            id = stream.readInt64(exception);
+            gift_id = stream.readInt64(exception);
+            title = stream.readString(exception);
+            slug = stream.readString(exception);
+            num = stream.readInt32(exception);
+            if (hasFlag(flags, 1)) {
+                owner_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, 2)) {
+                owner_name = stream.readString(exception);
+            }
+            if (hasFlag(flags, 4)) {
+                owner_address = stream.readString(exception);
+            }
+            attributes = Vector.deserialize(stream, StarGiftAttribute::TLdeserialize, exception);
+            availability_issued = stream.readInt32(exception);
+            availability_total = stream.readInt32(exception);
+            if (hasFlag(flags, 8)) {
+                gift_address = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_4)) {
+                resell_amount = Vector.deserialize(stream,StarsAmount::TLdeserialize, exception);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                released_by = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                value_amount = stream.readInt64(exception);
+                value_currency = stream.readString(exception);
+                value_usd_amount = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                theme_peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_11)) {
+                peer_color = TLRPC.PeerColor.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_12)) {
+                host_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                offer_min_stars = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_16)) {
+                craft_chance_permille = stream.readInt32(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_4, resell_amount != null && !resell_amount.isEmpty());
+            flags = setFlag(flags, FLAG_6, require_premium);
+            flags = setFlag(flags, FLAG_7, resale_ton_only);
+            flags = setFlag(flags, FLAG_9, theme_available);
+            flags = setFlag(flags, FLAG_14, burned);
+            flags = setFlag(flags, FLAG_15, crafted);
+            flags = setFlag(flags, FLAG_17, onchain_sale);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_18)) {
+                stream.writeInt64(offer_min_amount);
+            }
+            stream.writeInt64(id);
+            stream.writeInt64(gift_id);
+            stream.writeString(title);
+            stream.writeString(slug);
+            stream.writeInt32(num);
+            if (hasFlag(flags, 1)) {
+                owner_id.serializeToStream(stream);
+            }
+            if (hasFlag(flags, 2)) {
+                stream.writeString(owner_name);
+            }
+            if (hasFlag(flags, 4)) {
+                stream.writeString(owner_address);
+            }
+            Vector.serialize(stream, attributes);
+            stream.writeInt32(availability_issued);
+            stream.writeInt32(availability_total);
+            if (hasFlag(flags, 8)) {
+                stream.writeString(gift_address);
+            }
+            if (hasFlag(flags, 16)) {
+                Vector.serialize(stream, resell_amount);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                released_by.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                stream.writeInt64(value_amount);
+                stream.writeString(value_currency);
+                stream.writeInt64(value_usd_amount);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                theme_peer.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_11)) {
+                peer_color.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_12)) {
+                host_id.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                stream.writeInt32(offer_min_stars);
+            }
+            if (hasFlag(flags, FLAG_16)) {
+                stream.writeInt32(craft_chance_permille);
+            }
+        }
+    }
+    public static class TL_starGiftUnique_layer233 extends TL_starGiftUnique {
+        public static final int constructor = 0x85f0a9cd;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            require_premium = hasFlag(flags, FLAG_6);
+            resale_ton_only = hasFlag(flags, FLAG_7);
+            theme_available = hasFlag(flags, FLAG_9);
+            burned = hasFlag(flags, FLAG_14);
+            crafted = hasFlag(flags, FLAG_15);
+            onchain_sale = hasFlag(flags, FLAG_17);
+            id = stream.readInt64(exception);
+            gift_id = stream.readInt64(exception);
+            title = stream.readString(exception);
+            slug = stream.readString(exception);
+            num = stream.readInt32(exception);
+            if (hasFlag(flags, 1)) {
+                owner_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, 2)) {
+                owner_name = stream.readString(exception);
+            }
+            if (hasFlag(flags, 4)) {
+                owner_address = stream.readString(exception);
+            }
+            attributes = Vector.deserialize(stream, StarGiftAttribute::TLdeserialize, exception);
+            availability_issued = stream.readInt32(exception);
+            availability_total = stream.readInt32(exception);
+            if (hasFlag(flags, 8)) {
+                gift_address = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_4)) {
+                resell_amount = Vector.deserialize(stream,StarsAmount::TLdeserialize, exception);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                released_by = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                value_amount = stream.readInt64(exception);
+                value_currency = stream.readString(exception);
+                value_usd_amount = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                theme_peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_11)) {
+                peer_color = TLRPC.PeerColor.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_12)) {
+                host_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                offer_min_stars = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_16)) {
+                craft_chance_permille = stream.readInt32(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_4, resell_amount != null && !resell_amount.isEmpty());
+            flags = setFlag(flags, FLAG_6, require_premium);
+            flags = setFlag(flags, FLAG_7, resale_ton_only);
+            flags = setFlag(flags, FLAG_9, theme_available);
+            flags = setFlag(flags, FLAG_14, burned);
+            flags = setFlag(flags, FLAG_15, crafted);
+            flags = setFlag(flags, FLAG_17, onchain_sale);
             stream.writeInt32(flags);
             stream.writeInt64(id);
             stream.writeInt64(gift_id);
@@ -255,7 +526,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer221 extends TL_starGiftUnique {
         public static final int constructor = 0x569D64C9;
 
@@ -363,7 +633,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer219 extends TL_starGiftUnique {
         public static final int constructor = 0xb0bf741b;
 
@@ -463,7 +732,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer215 extends TL_starGiftUnique {
         public static final int constructor = 0x3a0893b8;
 
@@ -557,7 +825,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer214 extends TL_starGiftUnique {
         public static final int constructor = 0x1befe865;
 
@@ -645,7 +912,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer213 extends TL_starGiftUnique {
         public static final int constructor = 0x26a5553e;
 
@@ -725,7 +991,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer211 extends TL_starGiftUnique {
         public static final int constructor = 0x3a274d50;
 
@@ -796,7 +1061,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer210 extends TL_starGiftUnique {
         public static final int constructor = 0xf63778ae;
 
@@ -864,7 +1128,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer206 extends TL_starGiftUnique {
         public static final int constructor = 0x6411db89;
 
@@ -924,7 +1187,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer202 extends TL_starGiftUnique {
         public static final int constructor = 0x5c62d151;
 
@@ -977,7 +1239,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGiftUnique_layer198 extends TL_starGiftUnique {
         public static final int constructor = 0xf2fe7e4a;
 
@@ -1024,7 +1285,6 @@ public class TL_stars {
             stream.writeInt32(availability_total);
         }
     }
-
     public static class TL_starGiftUnique_layer197 extends TL_starGiftUnique {
         public static final int constructor = 0x3482f322;
 
@@ -1066,7 +1326,6 @@ public class TL_stars {
             stream.writeInt32(availability_total);
         }
     }
-
     public static class TL_starGiftUnique_layer196 extends TL_starGiftUnique {
         public static final int constructor = 0x6a1407cd;
 
@@ -1110,6 +1369,7 @@ public class TL_stars {
             flags = setFlag(flags, FLAG_10, peer_color_available);
             flags = setFlag(flags, FLAG_11, auction);
             flags = setFlag(flags, FLAG_13, background != null);
+            flags = setFlag(flags, FLAG_14, is_new);
             stream.writeInt32(flags);
             stream.writeInt64(id);
             sticker.serializeToStream(stream);
@@ -1169,6 +1429,7 @@ public class TL_stars {
             limited_per_user = hasFlag(flags, FLAG_8);
             peer_color_available = hasFlag(flags, FLAG_10);
             auction = hasFlag(flags, FLAG_11);
+            is_new = hasFlag(flags, FLAG_14);
             id = stream.readInt64(exception);
             sticker = TLRPC.Document.TLdeserialize(stream, stream.readInt32(exception), exception);
             stars = stream.readInt64(exception);
@@ -1216,7 +1477,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer219 extends TL_starGift {
         public static final int constructor = 0x1B9A4D7F;
 
@@ -1323,7 +1583,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer217 extends TL_starGift {
         public static final int constructor = 0x80ac53c3;
 
@@ -1420,7 +1679,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer212 extends TL_starGift {
         public static final int constructor = 0xbcff5b;
 
@@ -1509,7 +1767,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer209 extends TL_starGift {
         public static final int constructor = 0x7f853c12;
 
@@ -1586,7 +1843,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer206 extends TL_starGift {
         public static final int constructor = 0xc62aca28;
 
@@ -1657,7 +1913,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer202 extends TL_starGift {
         public static final int constructor = 0x2cc73c8;
 
@@ -1710,7 +1965,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer195 extends TL_starGift {
         public static final int constructor = 0x49c577cd;
 
@@ -1755,7 +2009,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starGift_layer190 extends TL_starGift {
         public static final int constructor = 0xaea174ee;
 
@@ -1941,6 +2194,23 @@ public class TL_stars {
 
     public static class convertStarGift extends TLObject {
         public static final int constructor = 0x74bf076b;
+
+        public InputSavedStarGift stargift;
+
+        @Override
+        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stargift.serializeToStream(stream);
+        }
+    }
+
+    public static class deleteStarGift extends TLObject {
+        public static final int constructor = 0x3cdaf8aa;
 
         public InputSavedStarGift stargift;
 
@@ -2276,7 +2546,6 @@ public class TL_stars {
             peer.serializeToStream(stream);
         }
     }
-
     public static class TL_starsTransactionPeerAppStore extends StarsTransactionPeer {
         public static final int constructor = 0xb457b375;
 
@@ -2286,7 +2555,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerPlayMarket extends StarsTransactionPeer {
         public static final int constructor = 0x7b560a0b;
 
@@ -2296,7 +2564,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerFragment extends StarsTransactionPeer {
         public static final int constructor = 0xe92fd902;
 
@@ -2306,7 +2573,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerPremiumBot extends StarsTransactionPeer {
         public static final int constructor = 0x250dbaf8;
 
@@ -2316,7 +2582,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerUnsupported extends StarsTransactionPeer {
         public static final int constructor = 0x95f2bfe4;
 
@@ -2326,7 +2591,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerAds extends StarsTransactionPeer {
         public static final int constructor = 0x60682812;
 
@@ -2336,7 +2600,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starsTransactionPeerAPI extends StarsTransactionPeer {
         public static final int constructor = 0xf9677aad;
 
@@ -2417,7 +2680,6 @@ public class TL_stars {
         }
 
     }
-
     public static class TL_starsTransaction_layer181 extends StarsTransaction {
         public static final int constructor = 0xcc7079b2;
 
@@ -2458,7 +2720,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer182 extends TL_starsTransaction {
         public static final int constructor = 0xaa00c898;
 
@@ -2554,7 +2815,6 @@ public class TL_stars {
             return amount == 0 ? nanos < 0 : amount < 0;
         }
     }
-
     public static class TL_starsTonAmount extends StarsAmount {
         public static final int constructor = 0x74aee3e0;
 
@@ -2573,7 +2833,6 @@ public class TL_stars {
             stream.writeInt64(amount);
         }
     }
-
     public static class TL_starsAmount extends StarsAmount {
         public static final int constructor = 0xbbb6b4a3;
 
@@ -2753,7 +3012,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer205 extends TL_starsTransaction {
         public static final int constructor = 0xa39fd94a;
 
@@ -2890,7 +3148,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer199_2 extends TL_starsTransaction {
         public static final int constructor = 0xecd50924;
 
@@ -3019,7 +3276,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer199 extends TL_starsTransaction {
         public static final int constructor = 0x64dfc926;
 
@@ -3140,7 +3396,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer194 extends TL_starsTransaction {
         public static final int constructor = 0x35d4f276;
 
@@ -3243,7 +3498,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer191 extends TL_starsTransaction {
         public static final int constructor = 0xa9ee4c2;
 
@@ -3338,7 +3592,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer188 extends TL_starsTransaction {
         public static final int constructor = 0xee7522d5;
 
@@ -3427,7 +3680,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer186 extends TL_starsTransaction {
         public static final int constructor = 0x433aeb2b;
 
@@ -3510,7 +3762,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsTransaction_layer185 extends TL_starsTransaction {
         public static final int constructor = 0x2db5418f;
 
@@ -3858,7 +4109,6 @@ public class TL_stars {
         }
 
     }
-
     public static class TL_starsSubscription extends StarsSubscription {
         public static final int constructor = 0x2e6eab1a;
 
@@ -3913,7 +4163,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsSubscription_layer193 extends StarsSubscription {
         public static final int constructor = 0x538ecf18;
 
@@ -3948,7 +4197,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_starsSubscription_old extends TL_starsSubscription {
         public static final int constructor = 0xd073f1e6;
 
@@ -4111,7 +4359,6 @@ public class TL_stars {
         }
 
     }
-
     public static class starGiftAttributeIdModel extends StarGiftAttributeId {
         public static final int constructor = 0x48aaae3c;
 
@@ -4126,7 +4373,6 @@ public class TL_stars {
             stream.writeInt64(document_id);
         }
     }
-
     public static class starGiftAttributeIdPattern extends StarGiftAttributeId {
         public static final int constructor = 0x4a162433;
 
@@ -4141,7 +4387,6 @@ public class TL_stars {
             stream.writeInt64(document_id);
         }
     }
-
     public static class starGiftAttributeIdBackdrop extends StarGiftAttributeId {
         public static final int constructor = 0x1f01c757;
 
@@ -4205,7 +4450,6 @@ public class TL_stars {
             return 0;
         }
     }
-
     public static class starGiftAttributeModel extends StarGiftAttribute {
         public static final int constructor = 0x565251e2;
 
@@ -4559,7 +4803,6 @@ public class TL_stars {
             return TLdeserialize(SavedStarGift.class, result, stream, constructor, exception);
         }
     }
-
     public static class TL_savedStarGift extends SavedStarGift {
         public static final int constructor = 0x41df43fc;
 
@@ -4680,7 +4923,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer221_2 extends TL_savedStarGift {
         public static final int constructor = 0x389bb419;
 
@@ -4803,7 +5045,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer221 extends TL_savedStarGift {
         public static final int constructor = 0xEAD6805E;
 
@@ -4918,7 +5159,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer219 extends TL_savedStarGift {
         public static final int constructor = 0x8983a452;
 
@@ -5027,7 +5267,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer214 extends TL_savedStarGift {
         public static final int constructor = 0x19a9b572;
 
@@ -5130,7 +5369,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer211 extends TL_savedStarGift {
         public static final int constructor = 0x1ea646df;
 
@@ -5225,7 +5463,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer209 extends TL_savedStarGift {
         public static final int constructor = 0xdfda0499;
 
@@ -5314,7 +5551,6 @@ public class TL_stars {
             }
         }
     }
-
     public static class TL_savedStarGift_layer202 extends TL_savedStarGift {
         public static final int constructor = 0x6056dba5;
 
@@ -5457,7 +5693,6 @@ public class TL_stars {
             return TLdeserialize(InputSavedStarGift.class, result, stream, constructor, exception);
         }
     }
-
     public static final class TL_inputSavedStarGiftUser extends InputSavedStarGift {
         public static final int constructor = 0x69279795;
 
@@ -5474,7 +5709,6 @@ public class TL_stars {
             msg_id = stream.readInt32(exception);
         }
     }
-
     public static final class TL_inputSavedStarGiftSlug extends InputSavedStarGift {
         public static final int constructor = 0x2085c238;
 
@@ -5491,7 +5725,6 @@ public class TL_stars {
             slug = stream.readString(exception);
         }
     }
-
     public static final class TL_inputSavedStarGiftChat extends InputSavedStarGift {
         public static final int constructor = 0xf101aa7f;
 
@@ -5556,10 +5789,11 @@ public class TL_stars {
     }
 
     public static final class getStarGiftWithdrawalUrl extends TLObject {
-        public static final int constructor = 0xd06e93a8;
+        public static final int constructor = 0xc8ca817b;
 
+        public int flags;
         public InputSavedStarGift stargift;
-        public TLRPC.InputCheckPasswordSRP password;
+        public byte[] tmp_password;
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
@@ -5569,8 +5803,107 @@ public class TL_stars {
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
+            stream.writeInt32(flags);
             stargift.serializeToStream(stream);
-            password.serializeToStream(stream);
+            stream.writeByteArray(tmp_password);
+        }
+    }
+
+    public static final class withdrawStarGift extends TLMethod<TLRPC.Bool> {
+        public static final int constructor = 0xec2030ae;
+
+        public int flags;
+        public boolean keep_on_profile;
+        public InputSavedStarGift stargift;
+        public byte[] tmp_password;
+
+        @Override
+        public TLRPC.Bool deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, keep_on_profile);
+            stream.writeInt32(flags);
+            stargift.serializeToStream(stream);
+            stream.writeByteArray(tmp_password);
+        }
+    }
+
+    public static final class starGiftDepositPayload extends TLObject {
+        public static final int constructor = 0x725bb4eb;
+
+        public String nft_address;
+        public byte[] payload;
+        public long amount;
+
+        public static starGiftDepositPayload TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final starGiftDepositPayload result = starGiftDepositPayload.constructor != constructor ? null : new starGiftDepositPayload();
+            return TLdeserialize(starGiftDepositPayload.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            nft_address = stream.readString(exception);
+            payload = stream.readByteArray(exception);
+            amount = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(nft_address);
+            stream.writeByteArray(payload);
+            stream.writeInt64(amount);
+        }
+    }
+
+    public static final class depositStarGift extends TLMethod<starGiftDepositPayload> {
+        public static final int constructor = 0xc0a2ea9f;
+
+        public int flags;
+        public boolean hide_sender;
+        public TLRPC.InputPeer peer;
+        public String slug;
+
+        @Override
+        public starGiftDepositPayload deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return starGiftDepositPayload.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, hide_sender);
+            stream.writeInt32(flags);
+            peer.serializeToStream(stream);
+            stream.writeString(slug);
+        }
+    }
+
+    public static final class displayStarGift extends TLMethod<TLRPC.Bool> {
+        public static final int constructor = 0x4aa5f0fe;
+
+        public int flags;
+        public TLRPC.InputPeer peer;
+        public String slug;
+
+        @Override
+        public TLRPC.Bool deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, peer != null);
+            stream.writeInt32(flags);
+            if (peer != null) {
+                peer.serializeToStream(stream);
+            }
+            stream.writeString(slug);
         }
     }
 
@@ -5603,7 +5936,6 @@ public class TL_stars {
             return 0;
         }
     }
-
     public static class paidReactionPrivacyDefault extends PaidReactionPrivacy {
         public static final int constructor = 0x206ad49e;
 
@@ -5612,7 +5944,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class paidReactionPrivacyAnonymous extends PaidReactionPrivacy {
         public static final int constructor = 0x1f0c1ad9;
 
@@ -5621,7 +5952,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class paidReactionPrivacyPeer extends PaidReactionPrivacy {
         public static final int constructor = 0xdc6cfcf0;
 
@@ -5764,6 +6094,8 @@ public class TL_stars {
         public boolean sort_by_num;
         public boolean for_craft;
         public boolean stars_only;
+        public boolean ton_only;
+        public boolean fragment_only;
         public long attributes_hash;
         public long gift_id;
         public ArrayList<TL_stars.StarGiftAttributeId> attributes = new ArrayList<>();
@@ -5782,6 +6114,8 @@ public class TL_stars {
             flags = setFlag(flags, 4, sort_by_num);
             flags = setFlag(flags, 16, for_craft);
             flags = setFlag(flags, FLAG_5, stars_only);
+            flags = setFlag(flags, FLAG_6, ton_only);
+            flags = setFlag(flags, FLAG_7, fragment_only);
             stream.writeInt32(flags);
             if (hasFlag(flags, 1)) {
                 stream.writeInt64(attributes_hash);
@@ -5789,6 +6123,58 @@ public class TL_stars {
             stream.writeInt64(gift_id);
             if (hasFlag(flags, 8)) {
                 Vector.serialize(stream, attributes);
+            }
+            stream.writeString(offset);
+            stream.writeInt32(limit);
+        }
+    }
+
+    /**
+     * The market across several collections at once (up to appConfig stargifts_merged_resale_collections_limit) and a
+     * text search by the collections' and attributes' names. With several collections the model filter is ignored and
+     * the attributes come with rarity 0.
+     */
+    public static class getResaleStarGiftsMerged extends TLObject {
+        public static final int constructor = 0x6d2df2ad;
+
+        public int flags;
+        public boolean sort_by_price;
+        public boolean sort_by_num;
+        public boolean sort_desc;
+        public boolean stars_only;
+        public boolean ton_only;
+        public long attributes_hash;
+        public ArrayList<Long> gift_ids = new ArrayList<>();
+        public ArrayList<TL_stars.StarGiftAttributeId> attributes = new ArrayList<>();
+        public String query;
+        public String offset;
+        public int limit;
+
+        @Override
+        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+            return resaleStarGifts.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_1, sort_by_price);
+            flags = setFlag(flags, FLAG_2, sort_by_num);
+            flags = setFlag(flags, FLAG_3, attributes != null && !attributes.isEmpty());
+            flags = setFlag(flags, FLAG_4, sort_desc);
+            flags = setFlag(flags, FLAG_5, stars_only);
+            flags = setFlag(flags, FLAG_6, ton_only);
+            flags = setFlag(flags, FLAG_7, query != null && !query.isEmpty());
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt64(attributes_hash);
+            }
+            Vector.serializeLong(stream, gift_ids);
+            if (hasFlag(flags, FLAG_3)) {
+                Vector.serialize(stream, attributes);
+            }
+            if (hasFlag(flags, FLAG_7)) {
+                stream.writeString(query);
             }
             stream.writeString(offset);
             stream.writeInt32(limit);
@@ -5896,7 +6282,6 @@ public class TL_stars {
             return TLdeserialize(StarGiftCollections.class, result, stream, constructor, exception);
         }
     }
-
     public static class TL_starGiftCollectionsNotModified extends StarGiftCollections {
         public static final int constructor = 0xa0ba4f17;
 
@@ -5905,7 +6290,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starGiftCollections extends StarGiftCollections {
         public static final int constructor = 0x8a2932f3;
 
@@ -6156,7 +6540,6 @@ public class TL_stars {
             return TLdeserialize(CheckCanSendGiftResult.class, result, stream, constructor, exception);
         }
     }
-
     public static class checkCanSendGiftResultOk extends CheckCanSendGiftResult {
         public static final int constructor = 0x374fa7ad;
 
@@ -6165,7 +6548,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class checkCanSendGiftResultFail extends CheckCanSendGiftResult {
         public static final int constructor = 0xd5e58274;
 
@@ -6218,7 +6600,6 @@ public class TL_stars {
             return TLdeserialize(StarGiftAuctionState.class, fromConstructor(constructor), stream, constructor, exception);
         }
     }
-
     public static class TL_starGiftAuctionState extends StarGiftAuctionState {
         public static final int constructor = 0x771a4e66;
 
@@ -6268,65 +6649,6 @@ public class TL_stars {
             rounds = Vector.deserialize(stream, StarGiftAuctionRound::TLdeserialize, exception);
         }
     }
-
-    public static class StarGiftAuctionRound extends TLObject {
-        public int num;
-        public int duration;
-        public int extend_top;
-        public int current_window;
-
-        public static StarGiftAuctionRound TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            StarGiftAuctionRound result = null;
-            switch (constructor) {
-                case TL_starGiftAuctionRound.constructor:
-                    result = new TL_starGiftAuctionRound();
-                    break;
-                case TL_starGiftAuctionRoundExtendable.constructor:
-                    result = new TL_starGiftAuctionRoundExtendable();
-                    break;
-            }
-            return TLdeserialize(StarGiftAuctionRound.class, result, stream, constructor, exception);
-        }
-    }
-
-    public static class TL_starGiftAuctionRound extends StarGiftAuctionRound {
-        public static final int constructor = 0x3aae0528;
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            num = stream.readInt32(exception);
-            duration = stream.readInt32(exception);
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            stream.writeInt32(num);
-            stream.writeInt32(duration);
-        }
-    }
-
-    public static class TL_starGiftAuctionRoundExtendable extends StarGiftAuctionRound {
-        public static final int constructor = 0xaa021e5;
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            num = stream.readInt32(exception);
-            duration = stream.readInt32(exception);
-            extend_top = stream.readInt32(exception);
-            current_window = stream.readInt32(exception);
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            stream.writeInt32(num);
-            stream.writeInt32(duration);
-            stream.writeInt32(extend_top);
-            stream.writeInt32(current_window);
-        }
-    }
-
     public static class TL_starGiftAuctionStateNotModified extends StarGiftAuctionState {
         public static final int constructor = 0xFE333952;
 
@@ -6340,7 +6662,6 @@ public class TL_stars {
             stream.writeInt32(constructor);
         }
     }
-
     public static class TL_starGiftAuctionStateFinished extends StarGiftAuctionState {
         public static final int constructor = 0x972DABBF;
 
@@ -6381,6 +6702,62 @@ public class TL_stars {
                 stream.writeInt32(fragment_listed_count);
                 stream.writeString(fragment_listed_url);
             }
+        }
+    }
+
+    public static class StarGiftAuctionRound extends TLObject {
+        public int num;
+        public int duration;
+        public int extend_top;
+        public int current_window;
+
+        public static StarGiftAuctionRound TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            StarGiftAuctionRound result = null;
+            switch (constructor) {
+                case TL_starGiftAuctionRound.constructor:
+                    result = new TL_starGiftAuctionRound();
+                    break;
+                case TL_starGiftAuctionRoundExtendable.constructor:
+                    result = new TL_starGiftAuctionRoundExtendable();
+                    break;
+            }
+            return TLdeserialize(StarGiftAuctionRound.class, result, stream, constructor, exception);
+        }
+    }
+    public static class TL_starGiftAuctionRound extends StarGiftAuctionRound {
+        public static final int constructor = 0x3aae0528;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            num = stream.readInt32(exception);
+            duration = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(num);
+            stream.writeInt32(duration);
+        }
+    }
+    public static class TL_starGiftAuctionRoundExtendable extends StarGiftAuctionRound {
+        public static final int constructor = 0xaa021e5;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            num = stream.readInt32(exception);
+            duration = stream.readInt32(exception);
+            extend_top = stream.readInt32(exception);
+            current_window = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(num);
+            stream.writeInt32(duration);
+            stream.writeInt32(extend_top);
+            stream.writeInt32(current_window);
         }
     }
 
@@ -6525,7 +6902,6 @@ public class TL_stars {
             return TLdeserialize(InputStarGiftAuction.class, fromConstructor(constructor), stream, constructor, exception);
         }
     }
-
     public static class TL_inputStarGiftAuction extends InputStarGiftAuction {
         public static final int constructor = 0x02E16C98;
 
@@ -6542,7 +6918,6 @@ public class TL_stars {
             gift_id = stream.readInt64(exception);
         }
     }
-
     public static class TL_inputStarGiftAuctionSlug extends InputStarGiftAuction {
         public static final int constructor = 0x7AB58308;
 
@@ -6710,7 +7085,6 @@ public class TL_stars {
             return TLdeserialize(StarGiftAttributeRarity.class, fromConstructor(constructor), stream, constructor, exception);
         }
     }
-
     public static class TL_starGiftAttributeRarity extends StarGiftAttributeRarity {
         public static final int constructor = 0x36437737;
 
@@ -6727,7 +7101,6 @@ public class TL_stars {
             permille = stream.readInt32(exception);
         }
     }
-
     public static class TL_starGiftAttributeRarityRare extends StarGiftAttributeRarity {
         public static final int constructor = 0xf08d516b;
         @Override
@@ -6737,7 +7110,6 @@ public class TL_stars {
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {}
     }
-
     public static class TL_starGiftAttributeRarityEpic extends StarGiftAttributeRarity {
         public static final int constructor = 0x78fbf3a8;
         @Override
@@ -6747,7 +7119,6 @@ public class TL_stars {
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {}
     }
-
     public static class TL_starGiftAttributeRarityLegendary extends StarGiftAttributeRarity {
         public static final int constructor = 0xcef7e7a8;
         @Override
@@ -6757,7 +7128,6 @@ public class TL_stars {
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {}
     }
-
     public static class TL_starGiftAttributeRarityUncommon extends StarGiftAttributeRarity {
         public static final int constructor = 0xDBCE6389;
         @Override
@@ -6766,5 +7136,356 @@ public class TL_stars {
         }
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {}
+    }
+
+    public static class StarGiftOnchainSalePayload extends TLObject {
+        public static StarGiftOnchainSalePayload TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            StarGiftOnchainSalePayload result = null;
+            switch (constructor) {
+                case TL_payments_starGiftOnchainSalePayload.constructor:
+                    result = new TL_payments_starGiftOnchainSalePayload();
+                    break;
+                case TL_payments_starGiftOnchainFixedSalePayload.constructor:
+                    result = new TL_payments_starGiftOnchainFixedSalePayload();
+                    break;
+            }
+            return TLdeserialize(StarGiftOnchainSalePayload.class, result, stream, constructor, exception);
+        }
+    }
+
+    public static class TL_payments_starGiftOnchainSalePayload extends StarGiftOnchainSalePayload {
+        public static final int constructor = 0x3d1356f0;
+
+        public int flags;
+        public boolean gasless_available;
+        public String nft_address;
+        public long amount;
+        public byte[] payload;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            gasless_available = hasFlag(flags, FLAG_0);
+            nft_address = stream.readString(exception);
+            amount = stream.readInt64(exception);
+            payload = stream.readByteArray(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, gasless_available);
+            stream.writeInt32(flags);
+            stream.writeString(nft_address);
+            stream.writeInt64(amount);
+            stream.writeByteArray(payload);
+        }
+    }
+
+    public static class TL_payments_starGiftOnchainFixedSalePayload extends StarGiftOnchainSalePayload {
+        public static final int constructor = 0x82f9c2b7;
+
+        public int flags;
+        public String sale_address;
+        public ArrayList<TL_payments_starGiftOnchainOfferTxMessage> messages = new ArrayList<>();
+        public ArrayList<TL_payments_starGiftOnchainOfferTxMessage> gasless_messages;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            sale_address = stream.readString(exception);
+            messages = Vector.deserialize(stream, TL_payments_starGiftOnchainOfferTxMessage::TLdeserialize, exception);
+            if (hasFlag(flags, FLAG_0)) {
+                gasless_messages = Vector.deserialize(stream, TL_payments_starGiftOnchainOfferTxMessage::TLdeserialize, exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, gasless_messages != null);
+            stream.writeInt32(flags);
+            stream.writeString(sale_address);
+            Vector.serialize(stream, messages);
+            if (hasFlag(flags, FLAG_0)) {
+                Vector.serialize(stream, gasless_messages);
+            }
+        }
+    }
+
+    public static class buyStarGiftOnchain extends TLMethod<StarGiftOnchainSalePayload> {
+        public static final int constructor = 0x5c76a369;
+
+        public int flags;
+        public String slug;
+        public long expected_amount;
+        public TLRPC.InputPeer peer;
+        public TLRPC.TL_textWithEntities message;
+        public boolean show_name;
+
+        @Override
+        public StarGiftOnchainSalePayload deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return StarGiftOnchainSalePayload.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, peer != null);
+            flags = setFlag(flags, FLAG_1, message != null);
+            flags = setFlag(flags, FLAG_2, show_name);
+            stream.writeInt32(flags);
+            stream.writeString(slug);
+            stream.writeInt64(expected_amount);
+            if (hasFlag(flags, FLAG_0)) {
+                peer.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                message.serializeToStream(stream);
+            }
+        }
+    }
+
+    public static class cancelStarGiftOnchainSale extends TLMethod<StarGiftOnchainSalePayload> {
+        public static final int constructor = 0xa24f493a;
+
+        public String slug;
+
+        @Override
+        public StarGiftOnchainSalePayload deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return StarGiftOnchainSalePayload.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(slug);
+        }
+    }
+
+    public static class updateStarGiftOnchainPrice extends TLMethod<StarGiftOnchainSalePayload> {
+        public static final int constructor = 0xc240e3cf;
+
+        public String slug;
+        public long amount;
+
+        @Override
+        public StarGiftOnchainSalePayload deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return StarGiftOnchainSalePayload.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(slug);
+            stream.writeInt64(amount);
+        }
+    }
+
+    public static class TL_payments_starGiftOnchainOfferTxInitState extends TLObject {
+        public static final int constructor = 0x08d6e475;
+
+        public byte[] code;
+        public byte[] data;
+
+        public static TL_payments_starGiftOnchainOfferTxInitState TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final TL_payments_starGiftOnchainOfferTxInitState result = TL_payments_starGiftOnchainOfferTxInitState.constructor != constructor ? null : new TL_payments_starGiftOnchainOfferTxInitState();
+            return TLdeserialize(TL_payments_starGiftOnchainOfferTxInitState.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            code = stream.readByteArray(exception);
+            data = stream.readByteArray(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeByteArray(code);
+            stream.writeByteArray(data);
+        }
+    }
+
+    public static class TL_payments_starGiftOnchainOfferTxMessage extends TLObject {
+        public static final int constructor = 0x889c8615;
+
+        public int flags;
+        public String destination;
+        public long value;
+        public int mode;
+        public byte[] body;
+        public TL_payments_starGiftOnchainOfferTxInitState init_state;
+
+        public static TL_payments_starGiftOnchainOfferTxMessage TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final TL_payments_starGiftOnchainOfferTxMessage result = TL_payments_starGiftOnchainOfferTxMessage.constructor != constructor ? null : new TL_payments_starGiftOnchainOfferTxMessage();
+            return TLdeserialize(TL_payments_starGiftOnchainOfferTxMessage.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            destination = stream.readString(exception);
+            value = stream.readInt64(exception);
+            mode = stream.readInt32(exception);
+            body = stream.readByteArray(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                init_state = TL_payments_starGiftOnchainOfferTxInitState.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, init_state != null);
+            stream.writeInt32(flags);
+            stream.writeString(destination);
+            stream.writeInt64(value);
+            stream.writeInt32(mode);
+            stream.writeByteArray(body);
+            if (hasFlag(flags, FLAG_0)) {
+                init_state.serializeToStream(stream);
+            }
+        }
+    }
+
+    public static class TL_payments_starGiftOnchainOfferTx extends TLObject {
+        public static final int constructor = 0xfe5681cf;
+
+        public int flags;
+        public long offer_id;
+        public String offer_address;
+        public int expires_at;
+        public TL_payments_starGiftOnchainOfferTxMessage message;
+        public TL_payments_starGiftOnchainOfferTxMessage gasless_message;
+        public long rent_budget;
+        public long execution_allowance;
+        public long forward_amount;
+        public long fine;
+
+        public static TL_payments_starGiftOnchainOfferTx TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final TL_payments_starGiftOnchainOfferTx result = TL_payments_starGiftOnchainOfferTx.constructor != constructor ? null : new TL_payments_starGiftOnchainOfferTx();
+            return TLdeserialize(TL_payments_starGiftOnchainOfferTx.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            offer_id = stream.readInt64(exception);
+            offer_address = stream.readString(exception);
+            expires_at = stream.readInt32(exception);
+            message = TL_payments_starGiftOnchainOfferTxMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_3)) {
+                gasless_message = TL_payments_starGiftOnchainOfferTxMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_0)) {
+                rent_budget = stream.readInt64(exception);
+                execution_allowance = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                forward_amount = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                fine = stream.readInt64(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_3, gasless_message != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(offer_id);
+            stream.writeString(offer_address);
+            stream.writeInt32(expires_at);
+            message.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_3)) {
+                gasless_message.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt64(rent_budget);
+                stream.writeInt64(execution_allowance);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt64(forward_amount);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeInt64(fine);
+            }
+        }
+    }
+
+    public static class sendStarGiftOnchainOffer extends TLMethod<TL_payments_starGiftOnchainOfferTx> {
+        public static final int constructor = 0xb57d903e;
+
+        public String slug;
+        public long amount;
+        public int duration;
+        public long random_id;
+
+        @Override
+        public TL_payments_starGiftOnchainOfferTx deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TL_payments_starGiftOnchainOfferTx.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(slug);
+            stream.writeInt64(amount);
+            stream.writeInt32(duration);
+            stream.writeInt64(random_id);
+        }
+    }
+
+    public static class acceptStarGiftOnchainOffer extends TLMethod<TL_payments_starGiftOnchainOfferTx> {
+        public static final int constructor = 0xfbba9ede;
+
+        public int offer_msg_id;
+
+        @Override
+        public TL_payments_starGiftOnchainOfferTx deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TL_payments_starGiftOnchainOfferTx.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(offer_msg_id);
+        }
+    }
+
+    public static class cancelStarGiftOnchainOffer extends TLMethod<TL_payments_starGiftOnchainOfferTx> {
+        public static final int constructor = 0x1c12babc;
+
+        public int offer_msg_id;
+
+        @Override
+        public TL_payments_starGiftOnchainOfferTx deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TL_payments_starGiftOnchainOfferTx.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(offer_msg_id);
+        }
+    }
+
+    public static class declineStarGiftOnchainOffer extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0x5a1186a6;
+
+        public int offer_msg_id;
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(offer_msg_id);
+        }
     }
 }

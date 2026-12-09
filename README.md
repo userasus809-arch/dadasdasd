@@ -20,8 +20,8 @@ Before building a production APK, configure these values:
    - The app reads this URL through `BuildConfig.BETA_URL` and expects JSON with:
      ```json
      {
-       "version": "12.4.2",
-       "version_code": 6561,
+       "version": "13.4.6",
+       "version_code": 7421,
        "file_url": "https://testgram.xie.su/testgram.apk",
        "changelog": "Update description"
      }
@@ -42,11 +42,12 @@ Before building a production APK, configure these values:
 
 ## How I built the APK
 
-The build was done on Ubuntu with OpenJDK 17, Android SDK command-line tools, Build Tools 35, API 35, and NDK r21e.
+The build was done on Ubuntu with OpenJDK 17, Android SDK command-line tools, Build Tools 36.0.0, API 36, CMake 3.22.1, and NDK 27.2.12479018.
 
-### 1. Install base packages
+### 1. Initialize submodules and install base packages
 
 ```bash
+git submodule update --init --recursive --depth=1
 apt-get update
 apt-get install -y openjdk-17-jdk unzip curl git
 ```
@@ -56,7 +57,7 @@ apt-get install -y openjdk-17-jdk unzip curl git
 ```bash
 mkdir -p /root/android-sdk
 curl -L -o /root/cmdline-tools.zip \
-  https://dl.google.com/android/repository/commandlinetools-linux-7302050_latest.zip
+  https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
 unzip -q /root/cmdline-tools.zip -d /root/android-sdk
 ```
 
@@ -65,20 +66,11 @@ unzip -q /root/cmdline-tools.zip -d /root/android-sdk
 ```bash
 yes | /root/android-sdk/cmdline-tools/bin/sdkmanager \
   --sdk_root=/root/android-sdk \
-  "build-tools;30.0.3" \
-  "build-tools;35.0.0" \
-  "platforms;android-35" \
+  "build-tools;36.0.0" \
+  "platforms;android-36" \
   "platform-tools" \
-  "ndk;21.4.7075529"
-```
-
-For this project, `dx` is expected in Build Tools 35. Copy it from Build Tools 30:
-
-```bash
-cp /root/android-sdk/build-tools/30.0.3/dx \
-   /root/android-sdk/build-tools/35.0.0/dx
-cp /root/android-sdk/build-tools/30.0.3/lib/dx.jar \
-   /root/android-sdk/build-tools/35.0.0/lib/dx.jar
+  "ndk;27.2.12479018" \
+  "cmake;3.22.1"
 ```
 
 ### 4. Build release APK
@@ -88,10 +80,10 @@ Use low parallelism on small VPS machines to avoid Gradle daemon crashes:
 ```bash
 export ANDROID_HOME=/root/android-sdk
 export ANDROID_SDK_ROOT=/root/android-sdk
-export ANDROID_NDK_HOME=/root/android-sdk/ndk/21.4.7075529
+export ANDROID_NDK_HOME=/root/android-sdk/ndk/27.2.12479018
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m \
+./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx4096m \
   :TMessagesProj_App:assembleRelease
 ```
 
@@ -121,8 +113,8 @@ cp TMessagesProj_App/build/outputs/apk/bundleAfat/release/app.apk \
 
 cat > /var/www/testgram.xie.su/update.json <<'JSON'
 {
-  "version": "12.4.2",
-  "version_code": 6561,
+  "version": "13.4.6",
+  "version_code": 7421,
   "file_url": "https://testgram.xie.su/testgram.apk",
   "changelog": "Testgram Android build"
 }

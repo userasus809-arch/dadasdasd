@@ -85,6 +85,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 
@@ -120,6 +122,12 @@ public final class FloatingToolbar {
     private Runnable premiumLockClickListener;
     public void setOnPremiumLockClick(Runnable listener) {
         premiumLockClickListener = listener;
+    }
+
+    public interface StyleDelegate {
+        int getCurrentStyle(int start, int end);
+        void addStyle(int flag, int start, int end);
+        void removeStyle(int flag, int start, int end);
     }
 
     private Utilities.Callback0Return<Boolean> quoteShowCallback;
@@ -259,15 +267,6 @@ public final class FloatingToolbar {
 
     private List<MenuItem> getVisibleAndEnabledMenuItems(Menu menu) {
         final List<MenuItem> menuItems = new ArrayList<>();
-//        boolean addedTranslate = false;
-//        for (int i = 0; (menu != null) && (i < menu.size()); i++) {
-//            final MenuItem menuItem = menu.getItem(i);
-//            if (menuItem.isVisible() && menuItem.isEnabled()) {
-//                if (menuItem.getItemId() == R.id.menu_translate) {
-//                    addedTranslate = true;
-//                }
-//            }
-//        }
         for (int i = 0; (menu != null) && (i < menu.size()); i++) {
             final MenuItem menuItem = menu.getItem(i);
             if (menuItem.isVisible() && menuItem.isEnabled()) {
@@ -276,17 +275,17 @@ public final class FloatingToolbar {
                     menuItems.addAll(getVisibleAndEnabledMenuItems(subMenu));
                 } else if (menuItem.getItemId() == R.id.menu_quote && (quoteShowCallback != null && !quoteShowCallback.run())) {
                     continue;
-                } else if (
-                    !(
-//                        addedTranslate &&
-                        (menuItem.getItemId() == TRANSLATE || menuItem.getItemId() == TRANSLATE2)
-                    ) &&
-                    (
-                        menuItem.getItemId() != R.id.menu_regular ||
-                        premiumLockClickListener == null
-                    )
-                ) {
-                    menuItems.add(menuItem);
+                } else {
+                    if (
+                        !(
+                            (menuItem.getItemId() == TRANSLATE || menuItem.getItemId() == TRANSLATE2)
+                        ) &&
+                        (
+                            menuItem.getItemId() != R.id.menu_regular || premiumLockClickListener == null
+                        )
+                    ) {
+                        menuItems.add(menuItem);
+                    }
                 }
             }
         }
@@ -302,15 +301,27 @@ public final class FloatingToolbar {
         mWindowView.removeOnLayoutChangeListener(mOrientationChangeHandler);
     }
 
+    public static final List<Integer> STYLE_BUTTONS = Arrays.asList(
+        R.id.menu_regular,
+        R.id.menu_bold,
+        R.id.menu_italic,
+        R.id.menu_strike,
+        R.id.menu_mono,
+        R.id.menu_underline,
+        R.id.menu_spoiler,
+        R.id.menu_link,
+        R.id.menu_quote,
+        R.id.menu_date
+    );
     public static final List<Integer> premiumOptions = Arrays.asList(
-            R.id.menu_bold,
-            R.id.menu_italic,
-            R.id.menu_strike,
-            R.id.menu_link,
-            R.id.menu_mono,
-            R.id.menu_underline,
-            R.id.menu_spoiler,
-            R.id.menu_quote
+        R.id.menu_bold,
+        R.id.menu_italic,
+        R.id.menu_strike,
+        R.id.menu_link,
+        R.id.menu_mono,
+        R.id.menu_underline,
+        R.id.menu_spoiler,
+        R.id.menu_quote
     );
 
     private final class FloatingToolbarPopup {
@@ -325,7 +336,8 @@ public final class FloatingToolbar {
         private final int mMarginVertical;
 
         private final ViewGroup mContentContainer;
-        private final ViewGroup mMainPanel;
+        private final LinearLayout mMainPanel;
+        private LinearLayout mMainPanelButtons;
         private final OverflowPanel mOverflowPanel;
         private final FrameLayout mOverflowButton;
         private final View mOverflowButtonShadow;
@@ -359,7 +371,7 @@ public final class FloatingToolbar {
             info.touchableRegion.set(mTouchableRegion);
             info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION);
         };*/
-        private final int mLineHeight;
+        private int mLineHeight;
         private final int mIconTextSpacing;
 
         private final Runnable mPreparePopupContentRTLHelper = new Runnable() {
@@ -439,9 +451,9 @@ public final class FloatingToolbar {
             int color;
             if (currentStyle == STYLE_DIALOG) {
                 color = getThemedColor(Theme.key_dialogTextBlack);
-                mOverflowButtonIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
-                mOverflowButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
-                mOverflowButtonShadow.setBackgroundColor(Theme.multAlpha(getThemedColor(Theme.key_dialogTextBlack), .4f));
+                ThemeBind.selectorBackground(mOverflowButtonIcon, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP), null, ThemeBind.of(Theme.key_listSelector), FloatingToolbar.this.resourcesProvider);
+                ThemeBind.selectorBackground(mOverflowButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), FloatingToolbar.this.resourcesProvider);
+                ThemeBind.backgroundColor(mOverflowButtonShadow, ThemeBind.multAlpha(Theme.key_dialogTextBlack, .4f), FloatingToolbar.this.resourcesProvider);
             } else if (currentStyle == STYLE_BLACK) {
                 color = 0xfffafafa;
                 mOverflowButtonIcon.setBackground(Theme.createSelectorDrawable(0x20ffffff, Theme.RIPPLE_MASK_CIRCLE_20DP));
@@ -449,15 +461,23 @@ public final class FloatingToolbar {
                 mOverflowButtonShadow.setBackgroundColor(0x20FFFFFF);
             } else {
                 color = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-                mOverflowButtonIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
-                mOverflowButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
-                mOverflowButtonShadow.setBackgroundColor(getThemedColor(Theme.key_divider));
+                ThemeBind.selectorBackground(mOverflowButtonIcon, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP), null, ThemeBind.of(Theme.key_listSelector), FloatingToolbar.this.resourcesProvider);
+                ThemeBind.selectorBackground(mOverflowButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), FloatingToolbar.this.resourcesProvider);
+                ThemeBind.backgroundColor(mOverflowButtonShadow, Theme.key_divider, FloatingToolbar.this.resourcesProvider);
             }
             mOverflow.setTint(color);
             mArrow.setTint(color);
             mToArrow.setTint(color);
             mToOverflow.setTint(color);
             mOverflowButtonText.setTextColor(color);
+            if (currentStyle != STYLE_BLACK) {
+                final int colorKey = currentStyle == STYLE_DIALOG ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText;
+                ThemeBind.textColor(mOverflowButtonText, colorKey, FloatingToolbar.this.resourcesProvider);
+                ThemeBind.drawableColorFilter(mOverflowButtonIcon, mOverflow, colorKey, FloatingToolbar.this.resourcesProvider, PorterDuff.Mode.SRC_IN);
+                ThemeBind.drawableColorFilter(mOverflowButtonIcon, mArrow, colorKey, FloatingToolbar.this.resourcesProvider, PorterDuff.Mode.SRC_IN);
+                ThemeBind.drawableColorFilter(mOverflowButtonIcon, mToArrow, colorKey, FloatingToolbar.this.resourcesProvider, PorterDuff.Mode.SRC_IN);
+                ThemeBind.drawableColorFilter(mOverflowButtonIcon, mToOverflow, colorKey, FloatingToolbar.this.resourcesProvider, PorterDuff.Mode.SRC_IN);
+            }
             mOverflowButtonIcon.setOnClickListener(v -> onBackPressed());
             mOverflowButton.addView(mOverflowButtonIcon, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT));
             mOverflowButton.addView(mOverflowButtonText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 56, 0, 0, 0));
@@ -975,20 +995,24 @@ public final class FloatingToolbar {
             return mOverflowPanelSize != null;
         }
 
+        public void layoutStyleItems(List<Integer> buttons) {
+            if (buttons == null || buttons.isEmpty()) {
+                mMainPanel.setOrientation(LinearLayout.HORIZONTAL);
+                mMainPanelButtons = null;
+                mLineHeight = dp(48);
+                return;
+            }
+            mMainPanel.setOrientation(LinearLayout.VERTICAL);
+            mMainPanelButtons = new LinearLayout(mContext);
+            mMainPanelButtons.setOrientation(LinearLayout.HORIZONTAL);
+            mMainPanel.addView(mMainPanelButtons);
+            mLineHeight = dp(48 + 48);
+        }
+
         public List<MenuItem> layoutMainPanelItems(List<MenuItem> menuItems, final int toolbarWidth) {
             int availableWidth = toolbarWidth;
+            final LinearLayout panel = mMainPanelButtons != null ? mMainPanelButtons : mMainPanel;
             final LinkedList<MenuItem> remainingMenuItems = new LinkedList<>(menuItems);
-            /*final LinkedList<MenuItem> overflowMenuItems = new LinkedList<>();
-            for (MenuItem menuItem : menuItems) {
-                if (menuItem.requiresOverflow()) {
-                    overflowMenuItems.add(menuItem); TODO
-                } else {
-                    remainingMenuItems.add(menuItem);
-                }
-            }
-            remainingMenuItems.addAll(overflowMenuItems);*/
-            mMainPanel.removeAllViews();
-            mMainPanel.setPaddingRelative(0, 0, 0, 0);
             boolean isFirstItem = true;
             Iterator<MenuItem> it = remainingMenuItems.iterator();
             while (it.hasNext()) {
@@ -1014,7 +1038,7 @@ public final class FloatingToolbar {
                 if (canFitWithOverflow || canFitNoOverflow) {
                     setButtonTagAndClickListener(menuItemButton, menuItem);
                     //menuItemButton.setTooltipText(menuItem.getTooltipText()); TODO
-                    mMainPanel.addView(menuItemButton);
+                    panel.addView(menuItemButton);
                     final ViewGroup.LayoutParams params = menuItemButton.getLayoutParams();
                     params.width = menuItemButtonWidth;
                     menuItemButton.setLayoutParams(params);
@@ -1026,7 +1050,7 @@ public final class FloatingToolbar {
                 isFirstItem = false;
             }
             if (!remainingMenuItems.isEmpty()) {
-                mMainPanel.setPaddingRelative(0, 0, mOverflowButtonSize.getWidth(), 0);
+                panel.setPaddingRelative(0, 0, mOverflowButtonSize.getWidth(), 0);
             }
             mMainPanelSize = measure(mMainPanel);
             return remainingMenuItems;
@@ -1099,6 +1123,7 @@ public final class FloatingToolbar {
             mIsOverflowOpen = false;
             updateOverflowButtonClickListener();
             mMainPanel.removeAllViews();
+            mMainPanel.setPaddingRelative(0, 0, 0, 0);
             ArrayAdapter<MenuItem> overflowPanelAdapter = (ArrayAdapter<MenuItem>) mOverflowPanel.getAdapter();
             overflowPanelAdapter.clear();
             mOverflowPanel.setAdapter(overflowPanelAdapter);
@@ -1154,7 +1179,7 @@ public final class FloatingToolbar {
             }
         }
 
-        private ViewGroup createMainPanel() {
+        private LinearLayout createMainPanel() {
             return new LinearLayout(mContext) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -1411,13 +1436,18 @@ public final class FloatingToolbar {
         textView.setFocusableInTouchMode(false);
         int color;
         int selectorColor = getThemedColor(Theme.key_listSelector);
+        int colorKey = -1;
         if (currentStyle == STYLE_DIALOG) {
-            textView.setTextColor(color = getThemedColor(Theme.key_dialogTextBlack));
+            colorKey = Theme.key_dialogTextBlack;
+            color = getThemedColor(colorKey);
+            ThemeBind.textColor(textView, colorKey, resourcesProvider);
         } else if (currentStyle == STYLE_BLACK) {
             textView.setTextColor(color = 0xfffafafa);
             selectorColor = 0x20ffffff;
         } else if (currentStyle == STYLE_THEME) {
-            textView.setTextColor(color = getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            colorKey = Theme.key_windowBackgroundWhiteBlackText;
+            color = getThemedColor(colorKey);
+            ThemeBind.textColor(textView, colorKey, resourcesProvider);
         } else {
             color = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         }
@@ -1435,7 +1465,11 @@ public final class FloatingToolbar {
         ImageView lockView = new ImageView(context);
         lockView.setImageResource(R.drawable.msg_mini_lock3);
         lockView.setScaleType(ImageView.ScaleType.CENTER);
-        lockView.setColorFilter(new PorterDuffColorFilter(Theme.multAlpha(color, .4f), PorterDuff.Mode.SRC_IN));
+        if (currentStyle != STYLE_BLACK) {
+            ThemeBind.colorFilter(lockView, ThemeBind.multAlpha(colorKey >= 0 ? colorKey : Theme.key_windowBackgroundWhiteBlackText, .4f), resourcesProvider, PorterDuff.Mode.SRC_IN);
+        } else {
+            lockView.setColorFilter(new PorterDuffColorFilter(Theme.multAlpha(color, .4f), PorterDuff.Mode.SRC_IN));
+        }
         lockView.setVisibility(View.GONE);
         menuItemButton.addView(lockView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0, 0, 12, 0, 0, 0));
 
@@ -1486,14 +1520,22 @@ public final class FloatingToolbar {
             shape.setShape(GradientDrawable.RECTANGLE);
             int r = dp(12);
             shape.setCornerRadii(new float[] { r, r, r, r, r, r, r, r });
+            int shapeColorKey = -1;
             if (currentStyle == STYLE_DIALOG) {
-                shape.setColor(getThemedColor(Theme.key_dialogBackground));
+                shapeColorKey = Theme.key_dialogBackground;
             } else if (currentStyle == STYLE_BLACK) {
                 shape.setColor(0xf9222222);
             } else if (currentStyle == STYLE_THEME) {
-                shape.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                shapeColorKey = Theme.key_windowBackgroundWhite;
+            }
+            if (shapeColorKey >= 0) {
+                // white shape tinted with SRC_IN gives exactly the key color, and the filter follows theme changes
+                shape.setColor(Color.WHITE);
             }
             contentContainer.setBackground(shape);
+            if (shapeColorKey >= 0) {
+                ThemeBind.drawableColorFilter(contentContainer, shape, shapeColorKey, resourcesProvider, PorterDuff.Mode.SRC_IN);
+            }
         }
 
         contentContainer.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1589,4 +1631,5 @@ public final class FloatingToolbar {
         animation.addListener(listener);
         return animation;
     }
+
 }

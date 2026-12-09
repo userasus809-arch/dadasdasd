@@ -96,7 +96,7 @@ public class FormattedDateSpan extends URLSpan {
         if (text instanceof Spanned) {
             spannedText = (Spanned) text;
         } else {
-            return text; // nothing to replace
+            return text;
         }
 
         CharSequence result = text;
@@ -114,14 +114,18 @@ public class FormattedDateSpan extends URLSpan {
 
             final int start = ssb.getSpanStart(span);
             final int end = ssb.getSpanEnd(span);
+            if (start < 0 || end < start) {
+                // A single formatted-date entity may be split into several adjacent spans when it
+                // overlaps other entities. Replacing one span's text can delete the range another
+                // span covered, detaching it: getSpanStart() then returns -1. Replacing at a
+                // negative index throws IndexOutOfBoundsException, so skip a detached span.
+                continue;
+            }
             final String toReplace = apply ? LocaleController.formatEntityFormattedDate(span.entity) : span.originalText;
 
-            ssb.replace(start, end, toReplace);
-
-            final int startAfterReplace = ssb.getSpanStart(span);
-            final int endAfterReplace = ssb.getSpanEnd(span);
             ssb.removeSpan(span);
-            ssb.setSpan(new FormattedDateSpan(span, apply), startAfterReplace, endAfterReplace, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.replace(start, end, toReplace);
+            ssb.setSpan(new FormattedDateSpan(span, apply), start, start + toReplace.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
 
         return result;

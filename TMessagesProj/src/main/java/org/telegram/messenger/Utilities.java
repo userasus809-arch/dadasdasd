@@ -9,7 +9,6 @@
 package org.telegram.messenger;
 
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -19,7 +18,6 @@ import android.net.Uri;
 import com.carrotsearch.randomizedtesting.Xoroshiro128PlusRandom;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -39,13 +37,13 @@ public class Utilities {
     public static SecureRandom random = new SecureRandom();
     public static Random fastRandom = new Xoroshiro128PlusRandom(random.nextLong());
 
-    public static volatile DispatchQueue stageQueue = new DispatchQueue("stageQueue");
-    public static volatile DispatchQueue globalQueue = new DispatchQueue("globalQueue");
-    public static volatile DispatchQueue cacheClearQueue = new DispatchQueue("cacheClearQueue");
-    public static volatile DispatchQueue searchQueue = new DispatchQueue("searchQueue");
-    public static volatile DispatchQueue phoneBookQueue = new DispatchQueue("phoneBookQueue");
-    public static volatile DispatchQueue themeQueue = new DispatchQueue("themeQueue");
-    public static volatile DispatchQueue externalNetworkQueue = new DispatchQueue("externalNetworkQueue");
+    public static volatile DispatchQueue2 stageQueue = new DispatchQueue2("stageQueue");
+    public static volatile DispatchQueue2 globalQueue = new DispatchQueue2("globalQueue");
+    public static volatile DispatchQueue2 cacheClearQueue = new DispatchQueue2("cacheClearQueue");
+    public static volatile DispatchQueue2 searchQueue = new DispatchQueue2("searchQueue");
+    public static volatile DispatchQueue2 phoneBookQueue = new DispatchQueue2("phoneBookQueue");
+    public static volatile DispatchQueue2 themeQueue = new DispatchQueue2("themeQueue");
+    public static volatile DispatchQueue2 externalNetworkQueue = new DispatchQueue2("externalNetworkQueue");
     public static volatile DispatchQueue videoPlayerQueue;
 
     private final static String RANDOM_STRING_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -65,12 +63,9 @@ public class Utilities {
         }
     }
 
-    public native static int pinBitmap(Bitmap bitmap);
-    public native static void unpinBitmap(Bitmap bitmap);
-    public native static void blurBitmap(Object bitmap, int radius, int unpin, int width, int height, int stride);
-    public native static int needInvert(Object bitmap, int unpin, int width, int height, int stride);
+    public native static void blurBitmap(Object bitmap, int radius);
+    public native static int needInvert(Object bitmap);
     public native static void calcCDT(ByteBuffer hsvBuffer, int width, int height, ByteBuffer buffer, ByteBuffer calcBuffer);
-    public native static int convertVideoFrame(ByteBuffer src, ByteBuffer dest, int destFormat, int width, int height, int padding, int swap);
     private native static void aesIgeEncryption(ByteBuffer buffer, byte[] key, byte[] iv, boolean encrypt, int offset, int length);
     private native static void aesIgeEncryptionByteArray(byte[] buffer, byte[] key, byte[] iv, boolean encrypt, int offset, int length);
     public native static void aesCtrDecryption(ByteBuffer buffer, byte[] key, byte[] iv, int offset, int length);
@@ -84,10 +79,19 @@ public class Utilities {
     public native static void clearDir(String path, int docType, long time, boolean subdirs);
     private native static int pbkdf2(byte[] password, byte[] salt, byte[] dst, int iterations);
     public static native void stackBlurBitmap(Bitmap bitmap, int radius);
-    public static native void drawDitheredGradient(Bitmap bitmap, int[] colors, int startX, int startY, int endX, int endY);
+    public static native boolean drawDitheredGradient(Bitmap bitmap, int[] colors, int startX, int startY, int endX, int endY);
 //    public static native int saveProgressiveJpeg(Bitmap bitmap, int width, int height, int stride, int quality, String path);
-    public static native void generateGradient(Bitmap bitmap, boolean unpin, int phase, float progress, int width, int height, int stride, int[] colors);
-    public static native void setupNativeCrashesListener(String path);
+    public static native void generateGradient(Bitmap bitmap, int phase, float progress, int[] colors);
+    /** The QR share backdrop as a low-res picture of its gradient (and the recolour wave), see image.cpp. */
+    public static native void generateQrBackdrop(Bitmap bitmap, Bitmap ringBitmap, float cell, int count, float[] geom, int[] colors, float[] wave);
+    public static native boolean applySoftLight(Bitmap inputBitmap, Bitmap outputBitmap, int color);
+    public static native boolean applyAlphaInvert(Bitmap inputBitmap, Bitmap outputBitmap, int intensity);
+    public static native boolean applyMultiply(Bitmap inputBitmap, Bitmap outputBitmap, float factor);
+    public static native boolean expandAlphaToBlack(Bitmap inputBitmap, Bitmap outputBitmap);
+    public static native boolean extractAlpha(Bitmap inputBitmap, Bitmap outputBitmap);
+    public static native boolean copyBitmaps(Bitmap src, Bitmap dst);
+    public static native int averageBitmapColor(Bitmap bitmap, int left, int top, int right, int bottom);
+    public static native boolean drawReplyLinePattern(Bitmap bitmap, int color1, int color2, int color3, int barHeight, boolean hasColor3);
 
     public static Bitmap stackBlurBitmapMax(Bitmap bitmap) {
         return stackBlurBitmapMax(bitmap, false);
@@ -157,34 +161,25 @@ public class Utilities {
         if (value == null) {
             return 0;
         }
-        if (BuildConfig.BUILD_HOST_IS_WINDOWS) {
-            Matcher matcher = pattern.matcher(value);
-            if (matcher.find()) {
-                return Integer.valueOf(matcher.group());
+        int val = 0;
+        try {
+            int start = -1, end;
+            for (end = 0; end < value.length(); ++end) {
+                char character = value.charAt(end);
+                boolean allowedChar = character == '-' || character >= '0' && character <= '9';
+                if (allowedChar && start < 0) {
+                    start = end;
+                } else if (!allowedChar && start >= 0) {
+                    break;
+                }
             }
-        } else {
-            int val = 0;
-            try {
-                int start = -1, end;
-                for (end = 0; end < value.length(); ++end) {
-                    char character = value.charAt(end);
-                    boolean allowedChar = character == '-' || character >= '0' && character <= '9';
-                    if (allowedChar && start < 0) {
-                        start = end;
-                    } else if (!allowedChar && start >= 0) {
-                        end++;
-                        break;
-                    }
-                }
-                if (start >= 0) {
-                    String str = value.subSequence(start, end).toString();
+            if (start >= 0 && (end - start > 1 || value.charAt(start) != '-')) {
+                String str = value.subSequence(start, end).toString();
 //                val = parseInt(str);
-                    val = Integer.parseInt(str);
-                }
-            } catch (Exception ignore) {}
-            return val;
-        }
-        return 0;
+                val = Integer.parseInt(str);
+            }
+        } catch (Exception ignore) {}
+        return val;
     }
 
     private static int parseInt(final String s) {
@@ -420,18 +415,29 @@ public class Utilities {
                 (byte) value};
     }
 
+    // image keys hash file paths on every bind: MessageDigest.getInstance per call was a visible part of it
+    private static final ThreadLocal<java.security.MessageDigest> md5Digest = new ThreadLocal<>();
+    private static final char[] md5HexDigits = "0123456789abcdef".toCharArray();
+
     public static String MD5(String md5) {
         if (md5 == null) {
             return null;
         }
         try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
-            byte[] array = md.digest(AndroidUtilities.getStringBytes(md5));
-            StringBuilder sb = new StringBuilder();
-            for (int a = 0; a < array.length; a++) {
-                sb.append(Integer.toHexString((array[a] & 0xFF) | 0x100).substring(1, 3));
+            java.security.MessageDigest md = md5Digest.get();
+            if (md == null) {
+                md = java.security.MessageDigest.getInstance("MD5");
+                md5Digest.set(md);
             }
-            return sb.toString();
+            // digest() resets the instance, so the thread's one is ready for the next call
+            byte[] array = md.digest(AndroidUtilities.getStringBytes(md5));
+            char[] hex = new char[array.length * 2];
+            for (int a = 0; a < array.length; a++) {
+                final int v = array[a] & 0xFF;
+                hex[a * 2] = md5HexDigits[v >>> 4];
+                hex[a * 2 + 1] = md5HexDigits[v & 0x0F];
+            }
+            return new String(hex);
         } catch (java.security.NoSuchAlgorithmException e) {
             FileLog.e(e);
         }
@@ -643,4 +649,14 @@ public class Utilities {
         return (a + b - 1) / b;
     }
 
+
+
+    public enum libyuv_ScaleFilter {
+        None, Linear, Bilinear, Box
+    }
+
+    private static native boolean nLibyuvARGBSaleBitmap(Bitmap src, Bitmap dst, int filterMode);
+    public static boolean libyuvARGBSaleBitmap(Bitmap src, Bitmap dst, libyuv_ScaleFilter mode) {
+        return nLibyuvARGBSaleBitmap(src, dst, mode.ordinal());
+    }
 }

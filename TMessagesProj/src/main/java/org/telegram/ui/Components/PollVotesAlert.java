@@ -10,11 +10,11 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -26,7 +26,6 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.Spannable;
@@ -45,6 +44,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Keep;
+import androidx.annotation.NonNull;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -60,6 +61,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
+import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -68,6 +70,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.ChatActivity;
@@ -86,33 +89,33 @@ public class PollVotesAlert extends BottomSheet {
 
     private RecyclerListView listView;
     private Adapter listAdapter;
-    private Drawable shadowDrawable;
-    private View actionBarShadow;
-    private ActionBar actionBar;
+    private final Drawable shadowDrawable;
+    private final View actionBarShadow;
+    private final ActionBar actionBar;
     private AnimatorSet actionBarAnimation;
 
-    private MessageObject messageObject;
-    private TLRPC.Poll poll;
-    private TLRPC.InputPeer peer;
-    private HashSet<VotesList> loadingMore = new HashSet<>();
-    private HashMap<VotesList, Button> votesPercents = new HashMap<>();
+    private final MessageObject messageObject;
+    private final TLRPC.Poll poll;
+    private final TLRPC.InputPeer peer;
+    private final HashSet<VotesList> loadingMore = new HashSet<>();
+    private final HashMap<VotesList, Button> votesPercents = new HashMap<>();
 
-    private ArrayList<VotesList> voters = new ArrayList<>();
+    private final ArrayList<VotesList> voters = new ArrayList<>();
 
-    private AnimatedEmojiSpan.TextViewEmojis titleTextView;
+    private final AnimatedEmojiSpan.TextViewEmojis titleTextView;
 
     private int scrollOffsetY;
     private int topBeforeSwitch;
 
-    private ArrayList<Integer> queries = new ArrayList<>();
+    private final ArrayList<Integer> queries = new ArrayList<>();
 
-    private Paint placeholderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint placeholderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private LinearGradient placeholderGradient;
     private Matrix placeholderMatrix;
     private float totalTranslation;
     private float gradientWidth;
     private boolean loadingResults = true;
-    private RectF rect = new RectF();
+    private final RectF rect = new RectF();
 
     private static class VotesList {
 
@@ -152,26 +155,26 @@ public class PollVotesAlert extends BottomSheet {
 
     public class SectionCell extends FrameLayout {
 
-        private AnimatedEmojiSpan.TextViewEmojis textView;
-        private TextView middleTextView;
-        private AnimatedTextView righTextView;
+        private final AnimatedEmojiSpan.TextViewEmojis textView;
+        private final TextView middleTextView;
+        private final AnimatedTextView righTextView;
 
         public SectionCell(Context context) {
             super(context);
 
-            setBackgroundColor(Theme.getColor(Theme.key_graySection));
+            ThemeBind.backgroundColor(this, Theme.key_dialogBackgroundGray);
 
             textView = new AnimatedEmojiSpan.TextViewEmojis(getContext());
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             textView.setTypeface(AndroidUtilities.bold());
-            textView.setTextColor(Theme.getColor(Theme.key_graySectionText));
+            ThemeBind.textColor(textView, Theme.key_graySectionText);
             textView.setSingleLine(true);
             textView.setEllipsize(TextUtils.TruncateAt.END);
             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             middleTextView = new TextView(getContext());
             middleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            middleTextView.setTextColor(Theme.getColor(Theme.key_graySectionText));
+            ThemeBind.textColor(middleTextView, Theme.key_graySectionText);
             middleTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             righTextView = new AnimatedTextView(getContext()) {
@@ -194,7 +197,7 @@ public class PollVotesAlert extends BottomSheet {
                 }
             };
             righTextView.setTextSize(dp(14));
-            righTextView.setTextColor(Theme.getColor(Theme.key_graySectionText));
+            ThemeBind.textColor(righTextView, Theme.key_graySectionText);
             righTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT));
             righTextView.setOnClickListener(v -> onCollapseClick());
 
@@ -275,15 +278,37 @@ public class PollVotesAlert extends BottomSheet {
         }
     };
 
-    public class UserCell extends LinearLayout {
+    public class UserCell extends LinearLayout implements Theme.Colorable {
 
-        private BackupImageView avatarImageView;
-        private SimpleTextView nameTextView;
-        private TextView dateTextView;
-        private TextView timeTextView;
+        @Override
+        public void updateColors() {
+            try {
+                if (statusBadgeComponent != null && statusBadgeComponent.getDrawable() instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
+                    final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable drawable = (AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) statusBadgeComponent.getDrawable();
+                    if (drawable.getColor() != null) {
+                        drawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+                        if (nameTextView != null) {
+                            nameTextView.invalidate();
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
 
-        private AvatarDrawable avatarDrawable;
-        private StatusBadgeComponent statusBadgeComponent;
+        @Override
+        public void addColorKeys(java.util.HashSet<Integer> colors) {
+            colors.add(Theme.key_chats_verifiedBackground);
+        }
+
+        private final BackupImageView avatarImageView;
+        private final SimpleTextView nameTextView;
+        private final TextView dateTextView;
+        private final TextView timeTextView;
+
+        private final AvatarDrawable avatarDrawable;
+        private final StatusBadgeComponent statusBadgeComponent;
         private TLRPC.User currentUser;
         private TLRPC.Chat currentChat;
 
@@ -291,7 +316,7 @@ public class PollVotesAlert extends BottomSheet {
         private int lastStatus;
         private TLRPC.FileLocation lastAvatar;
 
-        private int currentAccount = UserConfig.selectedAccount;
+        private final int currentAccount = UserConfig.selectedAccount;
 
         private boolean needDivider;
         private int placeholderNum;
@@ -315,19 +340,19 @@ public class PollVotesAlert extends BottomSheet {
             addView(avatarImageView, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 0, 0, 11, 0));
 
             nameTextView = new SimpleTextView(context);
-            nameTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            ThemeBind.textColor(nameTextView, Theme.key_dialogTextBlack);
             nameTextView.setTypeface(AndroidUtilities.bold());
             nameTextView.setTextSize(16);
             nameTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             addView(nameTextView, LayoutHelper.createLinear(0, 24, 1, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
 
             dateTextView = new TextView(context);
-            dateTextView.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+            ThemeBind.textColor(dateTextView, Theme.key_dialogTextGray3);
             dateTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             addView(dateTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 4, 0, 2, 0));
 
             timeTextView = new TextView(context);
-            timeTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            ThemeBind.textColor(timeTextView, Theme.key_dialogTextBlack);
             timeTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             addView(timeTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 2, 0, 4, 0));
 
@@ -532,13 +557,16 @@ public class PollVotesAlert extends BottomSheet {
     public MessagesController getMessagesController() { return MessagesController.getInstance(currentAccount); }
     public ConnectionsManager getConnectionsManager() { return ConnectionsManager.getInstance(currentAccount); }
 
+    private final TLRPC.TL_messageMediaPoll messageMediaPoll;
+
     public PollVotesAlert(Context context, int currentAccount, MessageObject message, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
         this.currentAccount = currentAccount;
+        occupyNavigationBar = true;
 
         fixNavigationBar();
         messageObject = message;
-        TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media;
+        TLRPC.TL_messageMediaPoll mediaPoll = messageMediaPoll = (TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media;
         poll = mediaPoll.poll;
         peer = getMessagesController().getInputPeer(message.getDialogId());
 
@@ -664,7 +692,7 @@ public class PollVotesAlert extends BottomSheet {
         updatePlaceholder();
 
         shadowDrawable = context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate();
-        shadowDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
+        shadowDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogBackgroundGray), PorterDuff.Mode.MULTIPLY));
 
         containerView = new FrameLayout(context) {
 
@@ -674,7 +702,7 @@ public class PollVotesAlert extends BottomSheet {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 int totalHeight = MeasureSpec.getSize(heightMeasureSpec);
-                if (Build.VERSION.SDK_INT >= 21 && !isFullscreen) {
+                if (!isFullscreen) {
                     ignoreLayout = true;
                     setPadding(backgroundPaddingLeft, AndroidUtilities.statusBarHeight, backgroundPaddingLeft, 0);
                     ignoreLayout = false;
@@ -702,7 +730,7 @@ public class PollVotesAlert extends BottomSheet {
                 if (listView.getPaddingTop() != padding) {
                     ignoreLayout = true;
                     listView.setPinnedSectionOffsetY(-padding);
-                    listView.setPadding(0, padding, 0, 0);
+                    listView.setPadding(0, padding, 0, AndroidUtilities.navigationBarHeight);
                     ignoreLayout = false;
                 }
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalHeight, MeasureSpec.EXACTLY));
@@ -737,7 +765,7 @@ public class PollVotesAlert extends BottomSheet {
             }
 
             @Override
-            protected void onDraw(Canvas canvas) {
+            protected void onDraw(@NonNull Canvas canvas) {
                 int offset = dp(13);
                 int top = scrollOffsetY - backgroundPaddingTop - offset;
                 if (currentSheetAnimationType == 1) {
@@ -760,10 +788,8 @@ public class PollVotesAlert extends BottomSheet {
                     rad = 1.0f - moveProgress;
                 }
 
-                if (Build.VERSION.SDK_INT >= 21) {
-                    top += AndroidUtilities.statusBarHeight;
-                    y += AndroidUtilities.statusBarHeight;
-                }
+                top += AndroidUtilities.statusBarHeight;
+                y += AndroidUtilities.statusBarHeight;
 
                 shadowDrawable.setBounds(0, top, getMeasuredWidth(), height);
                 shadowDrawable.draw(canvas);
@@ -786,7 +812,7 @@ public class PollVotesAlert extends BottomSheet {
                 }
 
                 int color1 = Theme.getColor(Theme.key_dialogBackground);
-                int finalColor = Color.argb((int) (255 * actionBar.getAlpha()), (int) (Color.red(color1) * 0.8f), (int) (Color.green(color1) * 0.8f), (int) (Color.blue(color1) * 0.8f));
+                int finalColor = Color.argb((int) (255 * actionBar.getAlpha()), Color.red(color1), Color.green(color1), Color.blue(color1));
                 Theme.dialogs_onlineCirclePaint.setColor(finalColor);
                 canvas.drawRect(backgroundPaddingLeft, 0, getMeasuredWidth() - backgroundPaddingLeft, AndroidUtilities.statusBarHeight, Theme.dialogs_onlineCirclePaint);
             }
@@ -795,16 +821,17 @@ public class PollVotesAlert extends BottomSheet {
         containerView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
 
         listView = new RecyclerListView(context) {
+            private final GradientProtectionDrawable gradientProtectionDrawable = new GradientProtectionDrawable(WindowInsetsCompat.Side.BOTTOM);
 
             long lastUpdateTime;
 
             @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= scrollOffsetY + (Build.VERSION.SDK_INT >= 21 ? AndroidUtilities.statusBarHeight : 0);
+                return y >= scrollOffsetY + AndroidUtilities.statusBarHeight;
             }
 
             @Override
-            protected void dispatchDraw(Canvas canvas) {
+            protected void dispatchDraw(@NonNull Canvas canvas) {
                 if (loadingResults) {
                     long newUpdateTime = SystemClock.elapsedRealtime();
                     long dt = Math.abs(lastUpdateTime - newUpdateTime);
@@ -822,8 +849,13 @@ public class PollVotesAlert extends BottomSheet {
                     invalidate();
                 }
                 super.dispatchDraw(canvas);
+                gradientProtectionDrawable.setBounds(0, getMeasuredHeight() - AndroidUtilities.navigationBarHeight, getMeasuredWidth(), getMeasuredHeight());
+                gradientProtectionDrawable.setColor(getThemedColor(Theme.key_dialogBackgroundGray));
+                gradientProtectionDrawable.draw(canvas);
             }
         };
+        listView.setSections(false);
+
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setAddDuration(150);
         itemAnimator.setMoveDuration(350);
@@ -845,7 +877,7 @@ public class PollVotesAlert extends BottomSheet {
         listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
         containerView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter = new Adapter(context));
-        listView.setGlowColor(Theme.getColor(Theme.key_dialogScrollGlow));
+        ThemeBind.listGlowColor(listView, Theme.key_dialogScrollGlow);
         listView.setOnItemClickListener((view, position) -> {
             if (!AndroidUtilities.isContextSafe(context) || queries != null && !queries.isEmpty()) {
                 return;
@@ -912,6 +944,7 @@ public class PollVotesAlert extends BottomSheet {
                 if (lastFragment instanceof ChatActivity) {
                     if (userCell.currentUser != null) {
                         TLRPC.User currentUser = ((ChatActivity) lastFragment).getCurrentUser();
+                        View child = listView.getChildAt(0);
                         fragment.setPlayProfileAnimation(currentUser != null && currentUser.id == userCell.currentUser.id ? 1 : 0);
                     } else {
                         TLRPC.Chat currentChat = ((ChatActivity) lastFragment).getCurrentChat();
@@ -923,7 +956,7 @@ public class PollVotesAlert extends BottomSheet {
         });
         listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
-            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 if (listView.getChildCount() <= 0) {
                     return;
                 }
@@ -931,12 +964,11 @@ public class PollVotesAlert extends BottomSheet {
             }
 
             @Override
-            public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     int offset = dp(13);
                     int top = scrollOffsetY - backgroundPaddingTop - offset;
                     if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight() && listView.canScrollVertically(1)) {
-                        View child = listView.getChildAt(0);
                         RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(0);
                         if (holder != null && holder.itemView.getTop() > dp(7)) {
                             listView.smoothScrollBy(0, holder.itemView.getTop() - dp(7));
@@ -950,7 +982,8 @@ public class PollVotesAlert extends BottomSheet {
         titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         titleTextView.setTypeface(AndroidUtilities.bold());
         titleTextView.setPadding(dp(21), dp(5), dp(14), dp(21));
-        titleTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        ThemeBind.textColor(titleTextView, Theme.key_dialogTextBlack);
+        titleTextView.setTag(RecyclerListView.TAG_NOT_SECTION);
         titleTextView.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
         if (poll.question != null) {
             TLRPC.TL_textWithEntities question = poll.question;
@@ -973,12 +1006,12 @@ public class PollVotesAlert extends BottomSheet {
                 containerView.invalidate();
             }
         };
-        actionBar.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
+        ThemeBind.backgroundColor(actionBar, Theme.key_dialogBackground);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setItemsColor(Theme.getColor(Theme.key_dialogTextBlack), false);
-        actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_dialogButtonSelector), false);
-        actionBar.setTitleColor(Theme.getColor(Theme.key_dialogTextBlack));
-        actionBar.setSubtitleColor(Theme.getColor(Theme.key_player_actionBarSubtitle));
+        ThemeBind.actionBarItemsColor(actionBar, Theme.key_dialogTextBlack, false);
+        ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_dialogButtonSelector, false);
+        ThemeBind.actionBarTitleColor(actionBar, Theme.key_dialogTextBlack);
+        ThemeBind.actionBarSubtitleColor(actionBar, Theme.key_player_actionBarSubtitle);
         actionBar.setOccupyStatusBar(false);
         actionBar.setAlpha(0.0f);
         actionBar.setTitle(LocaleController.getString(R.string.PollResults));
@@ -999,7 +1032,7 @@ public class PollVotesAlert extends BottomSheet {
 
         actionBarShadow = new View(context);
         actionBarShadow.setAlpha(0.0f);
-        actionBarShadow.setBackgroundColor(Theme.getColor(Theme.key_dialogShadowLine));
+        ThemeBind.backgroundColor(actionBarShadow, Theme.key_dialogShadowLine);
         containerView.addView(actionBarShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1));
     }
 
@@ -1078,7 +1111,6 @@ public class PollVotesAlert extends BottomSheet {
         super.dismissInternal();
     }
 
-    @SuppressLint("NewApi")
     private void updateLayout(boolean animated) {
         if (listView.getChildCount() <= 0) {
             listView.setTopGlowOffset(scrollOffsetY = listView.getPaddingTop());
@@ -1141,8 +1173,8 @@ public class PollVotesAlert extends BottomSheet {
 
     public class Adapter extends RecyclerListView.SectionsAdapter {
 
-        private int currentAccount = UserConfig.selectedAccount;
-        private Context mContext;
+        private final int currentAccount = UserConfig.selectedAccount;
+        private final Context mContext;
 
         public Adapter(Context context) {
             mContext = context;
@@ -1242,8 +1274,9 @@ public class PollVotesAlert extends BottomSheet {
             return view;
         }
 
+        @NonNull
         @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
                 case 0: {
@@ -1260,13 +1293,14 @@ public class PollVotesAlert extends BottomSheet {
                 }
                 case 2: {
                     view = createSectionCell();
+                    view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     break;
                 }
                 case 3:
                 default: {
                     TextCell textCell = new TextCell(mContext, 23, true);
                     textCell.setOffsetFromImage(65);
-                    textCell.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
+                    ThemeBind.backgroundColor(textCell, Theme.key_dialogBackground, PollVotesAlert.this.resourcesProvider);
                     textCell.setColors(Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhiteBlueText4);
                     view = textCell;
                     break;
@@ -1368,6 +1402,7 @@ public class PollVotesAlert extends BottomSheet {
         if (option == null) {
             return 0;
         }
+
         int all = 0;
         int count = 0;
         for (int i = 0; i < voters.size(); ++i) {
@@ -1379,10 +1414,15 @@ public class PollVotesAlert extends BottomSheet {
                 }
             }
         }
+
+        if (messageMediaPoll.poll.multiple_choice) {
+            all = messageMediaPoll.results.total_voters;
+        }
+
         if (all <= 0) {
             return 0;
         }
-        return (int) Math.round(count / (float) all * 100);
+        return Math.round(count / (float) all * 100);
     }
 
     public void animateSectionUpdates(View view) {
@@ -1428,32 +1468,52 @@ public class PollVotesAlert extends BottomSheet {
 
         themeDescriptions.add(new ThemeDescription(containerView, 0, null, null, null, null, Theme.key_sheet_scrollUp));
         themeDescriptions.add(new ThemeDescription(containerView, 0, null, null, new Drawable[]{shadowDrawable}, null, Theme.key_dialogBackground));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_dialogBackground));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_dialogScrollGlow));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_dialogTextBlack));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_dialogTextBlack));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBTITLECOLOR, null, null, null, null, Theme.key_player_actionBarSubtitle));
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, Theme.key_dialogTextBlack));
 
-        themeDescriptions.add(new ThemeDescription(titleTextView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_dialogTextBlack));
 
-        themeDescriptions.add(new ThemeDescription(actionBarShadow, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_dialogShadowLine));
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, null, null, delegate, Theme.key_dialogBackground));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, null, null, delegate, Theme.key_dialogBackgroundGray));
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SECTIONS, new Class[]{SectionCell.class}, new String[]{"textView"}, null, null, null, Theme.key_graySectionText));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SECTIONS, new Class[]{SectionCell.class}, new String[]{"middleTextView"}, null, null, null, Theme.key_graySectionText));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SECTIONS, new Class[]{SectionCell.class}, new String[]{"righTextView"}, null, null, null, Theme.key_graySectionText));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR | ThemeDescription.FLAG_SECTIONS, new Class[]{SectionCell.class}, null, null, null, Theme.key_graySection));
 
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"nameTextView"}, null, null, null, Theme.key_dialogTextBlack));
 
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_switchTrackChecked));
 
         return themeDescriptions;
+    }
+
+    private boolean themeColorsApplied;
+    private int lastThemeGrayColor, lastThemeBackgroundColor;
+
+    @Override
+    public void onThemeColorsChanged() {
+        try {
+            super.onThemeColorsChanged();
+            final int gray = Theme.getColor(Theme.key_dialogBackgroundGray);
+            final int background = Theme.getColor(Theme.key_dialogBackground);
+            if (!themeColorsApplied || gray != lastThemeGrayColor || background != lastThemeBackgroundColor) {
+                themeColorsApplied = true;
+                lastThemeGrayColor = gray;
+                lastThemeBackgroundColor = background;
+                if (shadowDrawable != null) {
+                    shadowDrawable.setColorFilter(new PorterDuffColorFilter(gray, PorterDuff.Mode.MULTIPLY));
+                }
+                updatePlaceholder();
+            }
+
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** theme editor: colors this page shows (former ThemeDescription keys) */
+    @Override
+    public void addThemeColorKeys(HashSet<Integer> keys) {
+        super.addThemeColorKeys(keys);
+        keys.add(Theme.key_divider);
+        keys.add(Theme.key_graySection);
+        keys.add(Theme.key_graySectionText);
     }
 }

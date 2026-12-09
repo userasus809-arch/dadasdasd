@@ -9,8 +9,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.PointF;
 import android.os.Build;
-import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -25,8 +25,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.Point;
-import org.telegram.ui.Components.Rect;
+import org.telegram.ui.Components.RectOld;
 
 import java.util.Arrays;
 import java.util.List;
@@ -74,6 +73,7 @@ public class EntityView extends FrameLayout {
     private float previousLocationCX,  previousLocationCY;
     public boolean hasPanned = false;
     public boolean hasReleased = false;
+    protected boolean touching; // a finger is on the entity or on its selection handles
     private boolean hasTransformed = false;
     private boolean announcedDrag = false;
     private boolean announcedMultitouchDrag = false;
@@ -83,7 +83,7 @@ public class EntityView extends FrameLayout {
 
     private EntityViewDelegate delegate;
 
-    private Point position;
+    private PointF position;
     public SelectionView selectionView;
 
     private final Runnable longPressRunnable = () -> {
@@ -120,7 +120,7 @@ public class EntityView extends FrameLayout {
     private int stickyXRunnableValue, stickyYRunnableValue;
     private ValueAnimator stickyXAnimator, stickyYAnimator;
 
-    public EntityView(Context context, Point pos) {
+    public EntityView(Context context, PointF pos) {
         super(context);
 
         uuid = UUID.randomUUID();
@@ -131,11 +131,11 @@ public class EntityView extends FrameLayout {
         return uuid;
     }
 
-    public Point getPosition() {
+    public PointF getPosition() {
         return position;
     }
 
-    public void setPosition(Point value) {
+    public void setPosition(PointF value) {
         position = value;
         updatePosition();
     }
@@ -261,6 +261,7 @@ public class EntityView extends FrameLayout {
         hasPanned = false;
         hasTransformed = false;
         hasReleased = true;
+        touching = false;
         announcedSelection = false;
 
         stickyAngleRunnableValue = currentStickyAngle;
@@ -373,6 +374,7 @@ public class EntityView extends FrameLayout {
                 previousLocationCY = y;
                 handled = true;
                 hasReleased = false;
+                touching = true;
 
                 if (getParent() instanceof EntitiesContainerView && (stickyX != STICKY_NONE || stickyY != STICKY_NONE)) {
                     ((EntitiesContainerView) getParent()).invalidate();
@@ -720,8 +722,8 @@ public class EntityView extends FrameLayout {
         updateSelectionView();
     }
 
-    public Rect getSelectionBounds() {
-        return new Rect(0, 0, 0, 0);
+    public RectOld getSelectionBounds() {
+        return new RectOld(0, 0, 0, 0);
     }
 
     public boolean isSelected() {
@@ -836,7 +838,7 @@ public class EntityView extends FrameLayout {
         }
 
         public void updatePosition() {
-            Rect bounds = getSelectionBounds();
+            RectOld bounds = getSelectionBounds();
             LayoutParams layoutParams = (LayoutParams) getLayoutParams();
             layoutParams.leftMargin = (int) bounds.x;
             layoutParams.topMargin = (int) bounds.y;
@@ -898,6 +900,7 @@ public class EntityView extends FrameLayout {
                         previousLocationCX = x;
                         previousLocationCY = y;
                         hasReleased = false;
+                        touching = true;
                         handled = true;
 
                         if (getParent() instanceof EntitiesContainerView) {
