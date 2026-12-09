@@ -1,7 +1,6 @@
 package org.telegram.messenger;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
 
@@ -11,6 +10,7 @@ import org.telegram.ui.web.HttpGetFileTask;
 import org.telegram.ui.web.HttpGetTask;
 
 import java.io.File;
+import java.util.ArrayList;
 
 public class BetaUpdaterController {
 
@@ -26,9 +26,9 @@ public class BetaUpdaterController {
     private int versionCode;
     private String changelog;
     private String path;
-    private long lastCheck;
-
     private String fileUrl;
+    private long lastCheck;
+    private boolean lastCheckFailed;
 
     public BetaUpdaterController() {
         load();
@@ -45,12 +45,21 @@ public class BetaUpdaterController {
         versionCode = prefs.getInt("versionCode", 0);
         changelog = prefs.getString("changelog", null);
         path = prefs.getString("path", null);
+        fileUrl = prefs.getString("fileUrl", null);
         lastCheck = prefs.getLong("lastCheck", 0L);
 
-        if (getCurrentVersionCode() >= versionCode || !TextUtils.isEmpty(path) && !new File(path).exists()) {
+        if (getCurrentVersionCode() >= versionCode || (!TextUtils.isEmpty(path) && !new File(path).exists())) {
+            if (!TextUtils.isEmpty(path)) {
+                try {
+                    new File(path).delete();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
             version = null;
             versionCode = 0;
             path = null;
+            fileUrl = null;
             changelog = null;
             lastCheck = 0;
             save();
@@ -79,6 +88,11 @@ public class BetaUpdaterController {
         } else {
             e.putString("path", path);
         }
+        if (TextUtils.isEmpty(fileUrl)) {
+            e.remove("fileUrl");
+        } else {
+            e.putString("fileUrl", fileUrl);
+        }
         if (lastCheck == 0) {
             e.remove("lastCheck");
         } else {
@@ -89,13 +103,33 @@ public class BetaUpdaterController {
 
     private final static long CHECK_INTERVAL_PAUSED = 1000 * 60 * 60 * 24; // 1 day
     private final static long CHECK_INTERVAL = 1000 * 60 * 20; // 20 minutes
-    private final static long CHECK_INTERVAL_PRIVATE = 1000 * 60 * 4; // 5 minutes
+    private final static long CHECK_INTERVAL_PRIVATE = 1000 * 60 * 4; // 4 minutes
 
     private boolean firstCheck = true;
     private boolean checkingForUpdate;
+    private final ArrayList<Runnable> pendingCallbacks = new ArrayList<>();
     private final Runnable scheduledUpdateCheck = () -> checkForUpdate(false, null);
+
+    public boolean isLastCheckFailed() {
+        return lastCheckFailed;
+    }
+
     public void checkForUpdate(boolean force, Runnable whenDone) {
-        if (checkingForUpdate) return;
+        if (checkingForUpdate) {
+            if (whenDone != null) {
+                pendingCallbacks.add(whenDone);
+            }
+            return;
+        }
+
+        final String url = org.telegram.messenger.BuildConfig.BETA_URL;
+        if (TextUtils.isEmpty(url)) {
+            lastCheckFailed = false;
+            if (whenDone != null) {
+                whenDone.run();
+            }
+            return;
+        }
 
         final boolean isManualCheck = force;
 
@@ -109,11 +143,13 @@ public class BetaUpdaterController {
             return;
         }
 
-        final String url = org.telegram.messenger.BuildConfig.BETA_URL;
         checkingForUpdate = true;
         firstCheck = false;
+        if (whenDone != null) {
+            pendingCallbacks.add(whenDone);
+        }
 
-        if (isManualCheck) {
+        if (isManualCheck && BuildVars.LOGS_ENABLED) {
             FileLog.d("BetaUpdater: Manual update check requested");
             FileLog.d("BetaUpdater: Current version: " + getCurrentVersion() + " (" + getCurrentVersionCode() + ")");
             FileLog.d("BetaUpdater: Checking URL: " + url);
@@ -121,60 +157,58 @@ public class BetaUpdaterController {
 
         new HttpGetTask(str -> AndroidUtilities.runOnUIThread(() -> {
             checkingForUpdate = false;
+            final ArrayList<Runnable> callbacks = new ArrayList<>(pendingCallbacks);
+            pendingCallbacks.clear();
+
             try {
+                if (TextUtils.isEmpty(str)) {
+                    throw new IllegalStateException("Empty update response");
+                }
                 final JSONObject json = new JSONObject(str);
                 final String newVersion = json.getString("version");
                 final int newVersionCode = json.getInt("version_code");
-                final String fileUrl = json.getString("file_url");
-                final String changelog = json.optString("changelog", null);
+                final String remoteFileUrl = json.getString("file_url");
+                final String remoteChangelog = json.optString("changelog", null);
 
-                if (isManualCheck) {
+                if (TextUtils.isEmpty(newVersion) || newVersionCode <= 0 || TextUtils.isEmpty(remoteFileUrl)) {
+                    throw new IllegalArgumentException("Invalid update metadata");
+                }
+
+                if (isManualCheck && BuildVars.LOGS_ENABLED) {
                     FileLog.d("BetaUpdater: Remote version: " + newVersion + " (" + newVersionCode + ")");
-                    FileLog.d("BetaUpdater: File URL: " + fileUrl);
+                    FileLog.d("BetaUpdater: File URL: " + remoteFileUrl);
                 }
 
                 final int oldVersionCode = this.versionCode;
+                final String currentVersion = getCurrentVersion();
+                final int currentVersionCode = getCurrentVersionCode();
 
                 if (
-                    (version == null || SharedConfig.versionBiggerOrEqual(newVersion, version) && newVersionCode > versionCode) &&
-                    SharedConfig.versionBiggerOrEqual(newVersion, getCurrentVersion()) && newVersionCode > getCurrentVersionCode()
+                    (version == null || (SharedConfig.versionBiggerOrEqual(newVersion, version) && newVersionCode > versionCode)) &&
+                    SharedConfig.versionBiggerOrEqual(newVersion, currentVersion) && newVersionCode > currentVersionCode
                 ) { // received newer version
-                    if (!TextUtils.isEmpty(path)) {
-                        final File file = new File(path);
-                        try {
-                            file.delete();
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
-                    path = null;
+                    deleteDownloadedFile();
                     version = newVersion;
                     versionCode = newVersionCode;
-                    this.fileUrl = fileUrl;
-                    this.changelog = changelog;
+                    this.fileUrl = remoteFileUrl;
+                    this.changelog = remoteChangelog;
                 } else if (
-                    version != null && versionCode != 0 && SharedConfig.versionBiggerOrEqual(version, newVersion) && versionCode == newVersionCode
-                ) { // received the same version
-                    this.fileUrl = fileUrl;
-                    this.changelog = changelog;
-                } else { // received lower version: remove update
-                    if (!TextUtils.isEmpty(path)) {
-                        final File file = new File(path);
-                        try {
-                            file.delete();
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
-                    path = null;
-                    if (SharedConfig.versionBiggerOrEqual(getCurrentVersion(), newVersion) && getCurrentVersionCode() < newVersionCode) {
-                        // remote version is still newer than current installed, even though local downloaded was higher
+                    version != null && versionCode != 0 &&
+                    SharedConfig.versionBiggerOrEqual(version, newVersion) && versionCode == newVersionCode &&
+                    SharedConfig.versionBiggerOrEqual(newVersion, currentVersion) && newVersionCode > currentVersionCode
+                ) { // received the same pending version
+                    this.fileUrl = remoteFileUrl;
+                    this.changelog = remoteChangelog;
+                } else { // received lower version or already up to date
+                    deleteDownloadedFile();
+                    if (SharedConfig.versionBiggerOrEqual(newVersion, currentVersion) && newVersionCode > currentVersionCode) {
+                        // remote version is still newer than current installed, even though local cached was higher
                         version = newVersion;
                         versionCode = newVersionCode;
-                        this.fileUrl = fileUrl;
-                        this.changelog = changelog;
+                        this.fileUrl = remoteFileUrl;
+                        this.changelog = remoteChangelog;
                     } else {
-                        // remove version is the same or less than current installed
+                        // remote version is the same or older than current installed
                         version = null;
                         versionCode = 0;
                         this.fileUrl = null;
@@ -183,6 +217,7 @@ public class BetaUpdaterController {
                 }
 
                 this.lastCheck = System.currentTimeMillis();
+                this.lastCheckFailed = false;
                 save();
 
                 final boolean hasNewUpdate = this.versionCode != oldVersionCode;
@@ -191,35 +226,48 @@ public class BetaUpdaterController {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                 }
 
-                AndroidUtilities.cancelRunOnUIThread(this.scheduledUpdateCheck);
-                AndroidUtilities.runOnUIThread(this.scheduledUpdateCheck, BuildVars.DEBUG_PRIVATE_VERSION ? CHECK_INTERVAL_PRIVATE : CHECK_INTERVAL);
+                scheduleNextCheck();
 
-                if (whenDone != null) {
-                    whenDone.run();
+                if (!callbacks.isEmpty()) {
+                    for (Runnable callback : callbacks) {
+                        callback.run();
+                    }
                 } else if (hasNewUpdate && !ApplicationLoader.mainInterfacePaused) {
-                    final Context context = LaunchActivity.instance != null ? LaunchActivity.instance : ApplicationLoader.applicationContext;
+                    final Activity activity = LaunchActivity.instance;
                     final BetaUpdate pendingUpdate = getUpdate();
-                    if (context != null && pendingUpdate != null) {
-                        ApplicationLoader.applicationLoaderInstance.showCustomUpdateAppPopup(context, pendingUpdate, UserConfig.selectedAccount);
+                    if (activity != null && !activity.isFinishing() && pendingUpdate != null) {
+                        ApplicationLoader.applicationLoaderInstance.showCustomUpdateAppPopup(activity, pendingUpdate, UserConfig.selectedAccount);
                     }
                 }
-
-                // Show "no updates" message for manual checks
-                if (isManualCheck && !hasNewUpdate) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (LaunchActivity.instance != null) {
-                            android.widget.Toast.makeText(LaunchActivity.instance, "No updates available. You have the latest version.", android.widget.Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                }
             } catch (Exception e) {
+                this.lastCheckFailed = true;
                 FileLog.e("BetaUpdater: Failed to check for update at " + url, e);
-                FileLog.e("BetaUpdater: Response received: " + str);
-                if (whenDone != null) {
-                    whenDone.run();
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.e("BetaUpdater: Response received: " + str);
+                }
+                scheduleNextCheck();
+                for (Runnable callback : callbacks) {
+                    callback.run();
                 }
             }
         })).execute(url);
+    }
+
+    private void scheduleNextCheck() {
+        AndroidUtilities.cancelRunOnUIThread(this.scheduledUpdateCheck);
+        AndroidUtilities.runOnUIThread(this.scheduledUpdateCheck, BuildVars.DEBUG_PRIVATE_VERSION ? CHECK_INTERVAL_PRIVATE : CHECK_INTERVAL);
+    }
+
+    private void deleteDownloadedFile() {
+        if (!TextUtils.isEmpty(path)) {
+            final File file = new File(path);
+            try {
+                file.delete();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            path = null;
+        }
     }
 
     public BetaUpdate getUpdate() {
@@ -232,36 +280,51 @@ public class BetaUpdaterController {
     private boolean downloading;
     private float downloadingProgress;
     private HttpGetFileTask downloadingTask;
+
     public void downloadUpdate() {
         downloadUpdate(false);
     }
+
     private void downloadUpdate(boolean triedGettingFileUrl) {
         if (downloading || !TextUtils.isEmpty(path)) return;
+
+        if (TextUtils.isEmpty(fileUrl)) {
+            if (!triedGettingFileUrl) {
+                downloading = true;
+                downloadingProgress = 0.0f;
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateLoading);
+                checkForUpdate(true, () -> {
+                    if (!downloading) return;
+                    downloading = false;
+                    downloadUpdate(true);
+                });
+            } else {
+                downloading = false;
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+            }
+            return;
+        }
 
         downloading = true;
         downloadingProgress = 0.0f;
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateLoading);
 
-        if (TextUtils.isEmpty(fileUrl)) {
-            if (!triedGettingFileUrl) {
-                checkForUpdate(true, () -> downloadUpdate(true));
-            } else {
-                downloading = false;
-            }
-            return;
-        }
-
-        downloadingTask = new HttpGetFileTask(
+        final HttpGetFileTask[] taskRef = new HttpGetFileTask[1];
+        taskRef[0] = downloadingTask = new HttpGetFileTask(
             downloadedFile -> AndroidUtilities.runOnUIThread(() -> {
-                if (downloadedFile != null) {
-                    if (!TextUtils.isEmpty(path)) {
-                        final File file = new File(path);
+                if (downloadingTask != taskRef[0]) {
+                    if (downloadedFile != null) {
                         try {
-                            file.delete();
+                            downloadedFile.delete();
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
                     }
+                    return;
+                }
+                downloadingTask = null;
+                if (downloadedFile != null) {
+                    deleteDownloadedFile();
                     path = downloadedFile.getAbsolutePath();
                     save();
                     downloadingProgress = 1.0f;
@@ -273,16 +336,19 @@ public class BetaUpdaterController {
                 }
             }),
             progress -> {
+                if (downloadingTask != taskRef[0]) return;
                 downloadingProgress = progress;
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateLoading);
             }
         ).setOverrideExtension("apk");
         downloadingTask.execute(fileUrl);
     }
+
     public void cancelDownloadingUpdate() {
         if (!downloading) return;
         if (downloadingTask != null) {
             downloadingTask.cancel(false);
+            downloadingTask = null;
         }
         downloading = false;
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);

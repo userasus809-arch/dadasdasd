@@ -106,6 +106,7 @@
 
 # Use -keep to explicitly keep any other classes shrinking would remove
 -dontoptimize
--dontobfuscate-keep class org.telegram.ui.Components.UpdateAppAlertDialog { *; }
+-dontobfuscate
+-keep class org.telegram.ui.Components.UpdateAppAlertDialog { *; }
 -keep class org.telegram.ui.Components.UpdateLayout { *; }
 -keep class org.telegram.messenger.BetaUpdaterController { *; }

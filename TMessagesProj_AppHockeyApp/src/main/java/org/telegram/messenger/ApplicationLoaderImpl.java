@@ -214,7 +214,10 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public void checkUpdate(boolean force, Runnable whenDone) {
-        if (!isCustomUpdate()) return;
+        if (!isCustomUpdate()) {
+            if (whenDone != null) whenDone.run();
+            return;
+        }
         BetaUpdaterController.getInstance().checkForUpdate(force, whenDone);
     }
 
@@ -249,6 +252,12 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     }
 
     @Override
+    public boolean isLastUpdateCheckFailed() {
+        if (!isCustomUpdate()) return false;
+        return BetaUpdaterController.getInstance().isLastCheckFailed();
+    }
+
+    @Override
     public IUpdateLayout takeUpdateLayout(Activity activity, ViewGroup sideMenuContainer) {
         if (!isCustomUpdate()) return null;
         return new UpdateLayout(activity, sideMenuContainer);
@@ -256,11 +265,16 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public boolean showCustomUpdateAppPopup(Context context, BetaUpdate update, int account) {
+        Activity activity = AndroidUtilities.findActivity(context);
+        if (activity == null || activity.isFinishing()) {
+            return false;
+        }
         try {
-            (new UpdateAppAlertDialog(context, update, account)).show();
+            (new UpdateAppAlertDialog(activity, update, account)).show();
+            return true;
         } catch (Exception e) {
             FileLog.e(e);
+            return false;
         }
-        return true;
     }
 }

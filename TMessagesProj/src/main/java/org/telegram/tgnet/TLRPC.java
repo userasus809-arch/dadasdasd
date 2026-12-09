@@ -4102,20 +4102,22 @@ public class TLRPC {
             if (hasFlag(flags, FLAG_0)) {
                 mask_coords = TL_maskCoords.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            if ((flags & 2) != 0) {
+            if (hasFlag(flags, FLAG_1)) {
                 keywords = stream.readString(exception);
             }
         }
 
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, mask_coords != null);
+            flags = setFlag(flags, FLAG_1, keywords != null);
             stream.writeInt32(flags);
             document.serializeToStream(stream);
             stream.writeString(emoji);
             if (hasFlag(flags, FLAG_0)) {
                 mask_coords.serializeToStream(stream);
             }
-            if ((flags & 2) != 0) {
+            if (hasFlag(flags, FLAG_1)) {
                 stream.writeString(keywords);
             }
         }

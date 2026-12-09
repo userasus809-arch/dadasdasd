@@ -207,8 +207,8 @@ android {
             buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
             buildConfigField "String", "APP_CENTER_HASH", "\"\""
             buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PUBLIC_URL") + "\""
-            buildConfigField "boolean", "DEBUG_VERSION", "true"
-            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "true"
+            buildConfigField "boolean", "DEBUG_VERSION", "false"
+            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
             buildConfigField "boolean", "BUNDLE", "false"
             buildConfigField "boolean", "BUILD_HOST_IS_WINDOWS", isWindows
             buildConfigField "int", "VERSION_NUM", "7"
@@ -220,14 +220,17 @@ android {
 
 
 def getProps(String propName) {
-    def propsFile = rootProject.file('gradle.properties')
-    if (propsFile.exists()) {
-        def props = new Properties()
-        props.load(new FileInputStream(propsFile))
-        return props[propName] ?: ""
-    } else {
-        return "";
+    for (String fileName : ['local.properties', 'gradle.properties']) {
+        def propsFile = rootProject.file(fileName)
+        if (propsFile.exists()) {
+            def props = new Properties()
+            propsFile.withInputStream { props.load(it) }
+            if (props.containsKey(propName)) {
+                return props[propName] ?: ""
+            }
+        }
     }
+    return ""
 }
 apply plugin: 'com.google.gms.google-services'
 

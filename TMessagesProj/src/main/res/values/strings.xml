@@ -2418,7 +2418,7 @@
     <string name="TelegramFAQ">Testgram FAQ</string>
     <string name="TelegramFaq">Testgram FAQ</string>
     <string name="TelegramFeatures">Testgram Features</string>
-    <string name="TelegramFeaturesUrl">https://t.me/TestgramTips</string>
+    <string name="TelegramFeaturesUrl">https://t.me/TelegramTips</string>
     <string name="AddAccount">Add Account</string>
     <string name="SwitchAccountHint">"Long tap to switch accounts"</string>
     <string name="SelectAccount">Select Account</string>
@@ -8866,8 +8866,8 @@
     <string name="Gift2InfoConverted_other">You converted this gift to **%d** Stars.</string>
     <string name="Gift2InfoChannelConverted_one">Your channel converted this gift to **%d** Star.</string>
     <string name="Gift2InfoChannelConverted_other">Your channel converted this gift to **%d** Stars.</string>
-    <string name="Gift2InfoOutConverted_one">%2$s converted this gift to **%d** Star.</string>
-    <string name="Gift2InfoOutConverted_other">%2$s converted this gift to **%d** Stars.</string>
+    <string name="Gift2InfoOutConverted_one" formatted="false">%2$s converted this gift to **%d** Star.</string>
+    <string name="Gift2InfoOutConverted_other" formatted="false">%2$s converted this gift to **%d** Stars.</string>
     <string name="Gift2InfoOutPinned">%1$s kept this gift in your Profile.</string>
     <string name="Gift2InSenderHidden2">Only you can see the senderʼs name.</string>
     <string name="Gift2InSenderMessageHidden2">Only you can see the senderʼs name and message.</string>

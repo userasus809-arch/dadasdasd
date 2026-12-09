@@ -5747,7 +5747,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 //    }
 
     public void showSelectStatusDialog() {
-        if (selectAnimatedEmojiDialog != null || SharedConfig.appLocked || (hasStories && !dialogStoriesCell.isExpanded())) {
+        showSelectStatusDialog(null);
+    }
+
+    public void showSelectStatusDialog(View anchorView) {
+        if (selectAnimatedEmojiDialog != null || SharedConfig.appLocked || statusDrawable == null) {
+            return;
+        }
+        if (anchorView == null && hasStories && !dialogStoriesCell.isExpanded()) {
             return;
         }
         final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
@@ -5755,7 +5762,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         int xoff = 0, yoff = 0;
         boolean hasEmoji = false;
         SimpleTextView actionBarTitle = actionBar.getTitleTextView();
-        if (actionBarTitle != null && actionBarTitle.getRightDrawable() != null) {
+        View scrimParent = actionBarTitle;
+        AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable scrimDrawable = statusDrawable;
+        if (anchorView != null) {
+            AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable targetStatus = dialogStoriesCell != null ? dialogStoriesCell.getStatusDrawable() : statusDrawable;
+            if (targetStatus == null || targetStatus.getDrawable() == null) {
+                return;
+            }
+            targetStatus.play();
+            hasEmoji = targetStatus.getDrawable() instanceof AnimatedEmojiDrawable;
+            int[] anchorLoc = new int[2];
+            int[] barLoc = new int[2];
+            anchorView.getLocationInWindow(anchorLoc);
+            actionBar.getLocationInWindow(barLoc);
+            int centerX = anchorLoc[0] - barLoc[0] + anchorView.getWidth() / 2;
+            int centerY = anchorLoc[1] - barLoc[1] + anchorView.getHeight() / 2;
+            yoff = -(actionBar.getHeight() - centerY) - dp(16);
+            xoff = centerX - dp(16) + dp(4);
+            if (animatedStatusView != null) {
+                animatedStatusView.translate(centerX, centerY);
+            }
+            scrimDrawable = targetStatus;
+            scrimParent = anchorView;
+        } else if (actionBarTitle != null && actionBarTitle.getRightDrawable() != null) {
             statusDrawable.play();
             hasEmoji = statusDrawable.getDrawable() instanceof AnimatedEmojiDrawable;
             AndroidUtilities.rectTmp2.set(actionBarTitle.getRightDrawable().getBounds());
@@ -5813,7 +5842,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     emojiStatus = status;
                 }
                 getMessagesController().updateEmojiStatus(emojiStatus, gift);
-                if (documentId != null) {
+                if (documentId != null && animatedStatusView != null) {
                     animatedStatusView.animateChange(ReactionsLayoutInBubble.VisibleReaction.fromCustomEmoji(documentId));
                 }
                 if (popup[0] != null) {
@@ -5831,7 +5860,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             popupLayout.setSelected(statusDrawable.getDrawable() instanceof AnimatedEmojiDrawable ? ((AnimatedEmojiDrawable) statusDrawable.getDrawable()).getDocumentId() : null);
         }
         popupLayout.setSaveState(1);
-        popupLayout.setScrimDrawable(statusDrawable, actionBarTitle);
+        popupLayout.setScrimDrawable(scrimDrawable, scrimParent);
         popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
             @Override
             public void dismiss() {

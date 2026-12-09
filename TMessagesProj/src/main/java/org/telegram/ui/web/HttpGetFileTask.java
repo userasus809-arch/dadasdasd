@@ -86,15 +86,13 @@ public class HttpGetFileTask extends AsyncTask<String, Void, File> {
                 urlConnection.setDoInput(true);
 
                 int statusCode = urlConnection.getResponseCode();
-                InputStream in;
-                if (statusCode >= 200 && statusCode < 300) {
-                    in = urlConnection.getInputStream();
-                } else {
-                    in = urlConnection.getErrorStream();
+                if (statusCode < 200 || statusCode >= 300) {
+                    urlConnection.disconnect();
+                    return null;
                 }
+                InputStream in = urlConnection.getInputStream();
 
-                final int status = urlConnection.getResponseCode();
-                if (resuming && status != 206) {
+                if (resuming && statusCode != 206) {
                     FileLog.d("failed to resume, server doesn't support partial content. downloading from the beginning");
                     downloadedSize = 0L;
                     resuming = false;
@@ -105,10 +103,18 @@ public class HttpGetFileTask extends AsyncTask<String, Void, File> {
                         file = null;
                     }
                 }
+                long contentLength;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    totalSize = urlConnection.getContentLengthLong();
+                    contentLength = urlConnection.getContentLengthLong();
                 } else {
-                    totalSize = urlConnection.getContentLength();
+                    contentLength = urlConnection.getContentLength();
+                }
+                if (resuming && statusCode == 206) {
+                    if (contentLength > 0) {
+                        totalSize = downloadedSize + contentLength;
+                    }
+                } else {
+                    totalSize = contentLength;
                 }
                 if (max_size > 0 && totalSize > max_size) {
                     in.close();

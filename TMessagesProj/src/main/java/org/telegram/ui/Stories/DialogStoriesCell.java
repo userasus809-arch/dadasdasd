@@ -151,7 +151,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     LinearLayoutManager layoutManager;
     AnimatedTextView titleView;
     ActionBarAnimatedSubtitleOverlayContainer subtitleOverlayContainer;
-    ImageView telegramLogoView;
+    SimpleTextView appLogoView;
     ImageView emojiStatusView;
     AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
     boolean drawCircleForce;
@@ -324,11 +324,13 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         titleView.setTextSize(dp(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20));
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        telegramLogoView = new ImageView(context);
-        telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
-        telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
-        addView(telegramLogoView, LayoutHelper.createFrame(90, 22));
+        appLogoView = new SimpleTextView(context);
+        appLogoView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        appLogoView.setTextColor(getTextLogoColor());
+        appLogoView.setTypeface(AndroidUtilities.bold());
+        appLogoView.setTextSize(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20);
+        appLogoView.setText(LocaleController.getString(R.string.AppName));
+        addView(appLogoView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
@@ -338,8 +340,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         emojiStatusView.setScaleType(ImageView.ScaleType.CENTER);
         emojiStatusView.setImageDrawable(statusDrawable);
         emojiStatusView.setOnClickListener(v -> {
-            if (fragment instanceof org.telegram.ui.DialogsActivity) {
-                ((org.telegram.ui.DialogsActivity) fragment).showSelectStatusDialog();
+            if (fragment instanceof org.telegram.ui.DialogsActivity && statusDrawable != null && statusDrawable.getDrawable() != null) {
+                ((org.telegram.ui.DialogsActivity) fragment).showSelectStatusDialog(emojiStatusView);
             }
         });
         addView(emojiStatusView, LayoutHelper.createFrame(40, 40));
@@ -602,7 +604,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         boolean hidden = type == TYPE_ARCHIVE;
         totalCount = Math.max(1, Math.max(storiesController.getTotalStoriesCount(hidden), size));
 
-        // FIXED: Don't set currentTitle to null - always use text
+        currentTitle = null;
         if (storiesController.hasOnlySelfStories()) {
             if (storiesController.hasUploadingStories(UserConfig.getInstance(currentAccount).getClientUserId())) {
                 String str = LocaleController.getString(R.string.UploadingStory);
@@ -620,11 +622,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                     currentTitle = str;
                 }
             } else {
-                currentTitle = menuItemsOffset < dp(50) ? LocaleController.getString(R.string.AppName) :
+                currentTitle = menuItemsOffset < dp(50) ? null :
                     LocaleController.getString(R.string.MyStory);
             }
         } else {
-            currentTitle = menuItemsOffset < dp(50) ? LocaleController.getString(R.string.AppName) :
+            currentTitle = menuItemsOffset < dp(50) ? null :
                 LocaleController.formatPluralString("Stories", totalCount);
         }
 
@@ -924,11 +926,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
 
-            telegramLogoView.setTranslationX(titleView.getTranslationX() + dp(1));
-            telegramLogoView.setTranslationY(bottomY + dp(14 + FAKE_TOP_PADDING + 4.333f) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
+            float logoOffset = (appLogoView.getMeasuredHeight() - appLogoView.getTextHeight()) / 2f;
+            appLogoView.setTranslationX(titleView.getTranslationX());
+            appLogoView.setTranslationY(bottomY + AndroidUtilities.dp(14) - logoOffset + AndroidUtilities.dp(FAKE_TOP_PADDING) + translationOffset);
 
-            // FIXED: Position emoji status relative to title text width, not logo width (since logo is hidden)
-            emojiStatusView.setTranslationX(titleView.getTranslationX() + titleView.getDrawable().getWidth() + dp(4));
+            emojiStatusView.setTranslationX(titleView.getTranslationX() + appLogoView.getTextWidth() - dpf2(2f));
             emojiStatusView.setTranslationY(bottomY + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());
@@ -972,7 +974,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        titleView.setTextSize(dp(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20));
+        int titleTextSizeDp = !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20;
+        titleView.setTextSize(dp(titleTextSizeDp));
+        appLogoView.setTextSize(titleTextSizeDp);
         currentCellWidth = dp(ITEM_WIDTH);
         AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(85 + FAKE_TOP_PADDING), MeasureSpec.EXACTLY));
@@ -1118,7 +1122,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         if (subtitleOverlayContainer != null) {
             subtitleOverlayContainer.updateColors();
         }
-        telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
+        appLogoView.setTextColor(getTextLogoColor());
+        appLogoView.setText(LocaleController.getString(R.string.AppName));
         AndroidUtilities.forEachViews(recyclerListView, view -> {
             StoryCell cell = (StoryCell) view;
             cell.invalidate();
@@ -1261,17 +1266,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         } else {
             hasOverlayText = false;
             overlayTextId = 0;
-            // FIXED: Always show AppName when menu is collapsed, otherwise use currentTitle
-            CharSequence titleToSet;
-            if (menuItemsOffset < dp(50)) {
-                titleToSet = LocaleController.getString(R.string.AppName);
-            } else {
-                titleToSet = currentTitle != null ? currentTitle : LocaleController.getString(R.string.AppName);
-            }
-            titleView.setText(titleToSet, !LocaleController.isRTL);
+            titleView.setText(currentTitle, !LocaleController.isRTL);
         }
 
-        animatorHasTitleText.setValue(hasOverlayText, true);
+        animatorHasTitleText.setValue(!TextUtils.isEmpty(currentTitle) || hasOverlayText, true);
         if (hasEllipsizedText) {
             ellipsizeSpanAnimator.addView(titleView);
         } else {
@@ -1575,16 +1573,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                     textView.setText(LocaleController.getString(R.string.MyStory));
                 } else if (user != null) {
                     textView.setTextSize(11);
-                    String name;
-                    if (user.id == UserConfig.getInstance(currentAccount).getClientUserId()) {
-                        // For current user, show app name instead of first_name
-                        name = LocaleController.getString(R.string.AppName);
-                    } else {
-                        name = user.first_name == null ? "" : user.first_name.trim();
-                        int index = name.indexOf(" ");
-                        if (index > 0) {
-                            name = name.substring(0, index);
-                        }
+                    String name = user.first_name == null ? "" : user.first_name.trim();
+                    int index = name.indexOf(" ");
+                    if (index > 0) {
+                        name = name.substring(0, index);
                     }
                     if (user.verified) {
                         if (verifiedDrawable == null) {
@@ -2163,6 +2155,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
         statusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         emojiStatusView.invalidate();
+        checkUi_titleVisibility();
+    }
+
+    public AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable getStatusDrawable() {
+        return statusDrawable;
     }
 
     private int getThemedColor(int key) {
@@ -2183,22 +2180,21 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private void checkUi_titleVisibility() {
         final float progress = MathUtils.clamp(Math.min(collapsedProgress, collapsedProgress2), 0, 1);
         final float titleVisibility = animatorHasTitleText.getFloatValue();
-        final float logoVisibility = 0f; // FIXED: Never show Telegram logo, always show text
-        // FIXED: Always show title text (even when overlay is shown), never show logo
-        final float titleAlpha = progress; // Always visible when expanded
+        final float logoVisibility = 1f - titleVisibility;
+        final float titleAlpha = titleVisibility * progress;
         final float logoAlpha = logoVisibility * progress;
 
         if (titleView != null) {
             titleView.setAlpha(titleAlpha);
             titleView.setVisibility(titleAlpha > 0 ? VISIBLE : GONE);
         }
-        if (telegramLogoView != null) {
-            telegramLogoView.setAlpha(logoAlpha);
-            telegramLogoView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
+        if (appLogoView != null) {
+            appLogoView.setAlpha(logoAlpha);
+            appLogoView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
         }
         if (emojiStatusView != null) {
-            // FIXED: Show emoji status only when title is visible
-            float emojiAlpha = titleAlpha;
+            final boolean hasStatus = statusDrawable != null && statusDrawable.getDrawable() != null;
+            final float emojiAlpha = hasStatus ? logoAlpha : 0f;
             emojiStatusView.setAlpha(emojiAlpha);
             emojiStatusView.setVisibility(emojiAlpha > 0 ? VISIBLE : GONE);
         }
